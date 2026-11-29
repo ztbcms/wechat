@@ -5,7 +5,6 @@
 
 namespace app\wechat\service\open;
 
-use app\common\libs\helper\ArrayHelper;
 use app\common\service\BaseService;
 use app\wechat\libs\open\Constant;
 use app\wechat\libs\utils\RequestUtils;
@@ -213,13 +212,16 @@ class PublisherAgencyService extends BaseService
             return self::createReturn(false, null, RequestUtils::buildErrorMsg($resp));
         }
         // 获取流量主信息
-        $publisher_appids = array_unique(ArrayHelper::arrayTakeKeyValue($resp['list'] ?? [], 'publisher_appid'));
+        $publisherAppIds = array_filter(array_column($resp['list'] ?? [], 'publisher_appid'), static function ($appId): bool {
+            return $appId !== null;
+        });
+        $publisherAppIds = array_unique(array_values($publisherAppIds));
         $publisherMap = [];
-        if(!empty($publisher_appids)){
+        if(!empty($publisherAppIds)){
             $publishers = OpenAuthorizer::where([
-                ['authorizer_appid', 'IN', $publisher_appids]
+                ['authorizer_appid', 'IN', $publisherAppIds]
             ])->field('name,authorizer_appid')->select()->toArray();
-            $publisherMap = ArrayHelper::arrayToMap($publishers, 'authorizer_appid');
+            $publisherMap = array_column($publishers, null, 'authorizer_appid');
         }
         $ret = [
             'list' => array_map(function ($item) use($publisherMap) {

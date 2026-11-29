@@ -6,7 +6,6 @@
 namespace app\wechat\controller\open;
 
 use app\common\controller\AdminController;
-use app\common\libs\helper\ArrayHelper;
 use app\common\service\kv\KV;
 use app\wechat\libs\open\CacheKeyBuilder;
 use app\wechat\libs\utils\RequestUtils;
@@ -190,7 +189,9 @@ class MiniProgramCodeAdmin extends AdminController
                 return self::returnErrorJson(RequestUtils::buildErrorMsg($resp));
             }
             // 按创建时间降序排序
-            ArrayHelper::sortByKey($resp['template_list'], 'create_time');
+            usort($resp['template_list'], static function (array $left, array $right): int {
+                return $left['create_time'] <=> $right['create_time'];
+            });
             $template_list = array_reverse($resp['template_list']);
             return self::returnSuccessJson($template_list);
         }
