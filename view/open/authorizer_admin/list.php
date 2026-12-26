@@ -148,6 +148,9 @@
                                 :disabled="props.row.authorization_status != 1">
                             半屏小程序
                         </el-button>
+                        <el-button v-if="canViewXpay" type="text" size="mini"
+                                   :disabled="props.row.authorization_status != 1"
+                                   @click="handleVirtualPayment(props.row)">虚拟支付</el-button>
                     </template>
                     <!--小程序 E-->
                 </template>
@@ -177,6 +180,7 @@
                     name: '',
                     account_type: '1',
                 },
+                canViewXpay: false,
                 lists: [],
                 totalCount: 0,
                 pageSize: 10,
@@ -203,6 +207,7 @@
                         account_type: this.searchForm.account_type,
                     }
                     this.httpGet("/wechat/open.AuthorizerAdmin/list", data, function (res) {
+                        that.canViewXpay = res.data.can_view_xpay
                         that.lists = res.data.items
                         that.totalCount = res.data.total_items
                         that.currentPage = res.data.page
@@ -297,6 +302,10 @@
                     let title = item['name'] + '_隐私指引设置'
                     let url = "{:api_url('/wechat/open.MiniProgramAdmin/privacySetting')}" + '?authorizer_appid=' + item['authorizer_appid']
                     this.openNewIframeByUrl(title, url)
+                },
+                handleVirtualPayment: function (item) {
+                    const url = "{:api_url('/wechat/open.xpay/index')}" + '?authorizer_appid=' + encodeURIComponent(item.authorizer_appid)
+                    this.openNewIframeByUrl(item.name + '_虚拟支付', url)
                 },
                 // 半屏小程序管理
                 handleMiniProgramEmbedded: function (item) {

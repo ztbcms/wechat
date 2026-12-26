@@ -158,3 +158,35 @@ php think wechat:start-push-ticket
 
 1. 建议开启 redis 作为 easywechat 缓存，可以本地和远程共用同一套配置（vertify_key等）
 2. 开启计划任务`OpenCleanWxcallbackLogScript`, 定期清理日志
+
+## 授权小程序虚拟支付道具
+
+从「微信第三方平台 → 授权账号」选择已授权小程序，进入「虚拟支付」。本功能仅维护提交任务和处理结果，不提供微信端全量道具列表。
+
+### 部署准备
+
+1. 确认小程序已开通虚拟支付并授权权限集 157，第三方平台的 Ticket 和授权令牌可用。缺少权限时先同步账号详情，必要时重新授权。
+2. 部署 PHP Sodium 扩展，在服务端 `.env` 的 `[wechat]` 中配置 `virtual_pay_master_key`。使用独立的 32 字节随机密钥并进行 Base64 编码，无默认值。可用下方命令在部署机器生成。各实例共用同一密钥，妥善备份，直接更换会导致已有密文无法读取。
+3. 新装随 `install/Wechat.sql` 建表。存量站点通过配套迁移或仅执行其中三条 `cms_wechat_open_virtual_pay_*` 建表语句，替换站点前缀。先同步主应用的操作日志过滤，确保配置请求不会保存 `virtual_pay_key` 和响应正文，再开放配置权限。
+4. 在 `tp6/` 运行 `php think module:menu-sync wechat --dry-run` 核对差异，再运行 `php think module:menu-sync wechat`。按角色授予查看道具任务权限，并按需分别授予上传、发布和基础配置权限。
+5. 首次进入默认选中沙箱环境。管理员在「基础配置」分别保存小程序的沙箱和现网 AppKey。页面只能查看配置状态或替换 AppKey。部署后用沙箱检查上传、查询、发布和恢复，再由操作人员确认正式环境的发布。
+
+```sh
+php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'
+```
+
+### 操作与恢复
+
+在「道具管理」选择环境，点击「上传道具」。价格填写元，最多两位小数，服务端换算为分。图片填写微信可访问的 JPG 或 PNG 地址。每行一个道具，提交后保留批次与明细。
+
+![多行上传示例](docs/virtual-pay-upload.png)
+
+上传到开发版本后，在详情勾选待发布的道具，核对环境和清单，再手动确认发布。未勾选的道具仍可在原上传批次中选择。发布失败时可以从来源批次查看原因。
+
+![选择上传成功的道具发布](docs/virtual-pay-publish.png)
+
+微信每次只处理一个道具，查询接口按环境返回当前结果。同一账号和环境一次处理一个批次。离开详情后停止轮询，微信已受理的任务仍可能完成。再次进入对应环境的「任务记录」，点击「继续处理」，先查询在途结果。仅有查看权限的人员不会推进任务。
+
+若返回明细无法确认当前道具结果，系统标记「待核对」，确认微信空闲后继续下一条。请在微信公众平台核实该条的实际状态，避免重复操作。回退版本时保留三张表和主密钥，已发往微信的发布不会随代码回退撤销。
+
+[微信接入指南](https://developers.weixin.qq.com/miniprogram/dev/platform-capabilities/business-capabilities/virtual-payment.html) · [上传](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_start_upload_goods.html) · [查上传](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_query_upload_goods.html) · [发布](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_start_publish_goods.html) · [查发布](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_query_publish_goods.html)

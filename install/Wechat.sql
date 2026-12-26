@@ -467,3 +467,50 @@ CREATE TABLE `cms_wechat_wxpay_redpack`
     INDEX `app_id`(`app_id`) USING BTREE,
     INDEX `open_id`(`open_id`) USING BTREE
 ) ENGINE = InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `cms_wechat_open_virtual_pay_config` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT,
+    `authorizer_appid` varchar(128) NOT NULL,
+    `env` tinyint unsigned NOT NULL COMMENT '0 正式，1 沙箱',
+    `key_ciphertext` text NOT NULL COMMENT 'Base64 编码的 nonce 和 AppKey 密文',
+    `updated_by` int unsigned NOT NULL,
+    `create_time` int unsigned NOT NULL,
+    `update_time` int unsigned NOT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `account_env` (`authorizer_appid`, `env`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='授权小程序虚拟支付配置';
+
+CREATE TABLE IF NOT EXISTS `cms_wechat_open_virtual_pay_batch` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT,
+    `authorizer_appid` varchar(128) NOT NULL,
+    `env` tinyint unsigned NOT NULL,
+    `operation` varchar(10) NOT NULL COMMENT 'upload 上传，publish 发布',
+    `source_batch_id` int unsigned NOT NULL DEFAULT 0 COMMENT '发布对应的上传批次',
+    `operator_id` int unsigned NOT NULL,
+    `status` varchar(16) NOT NULL DEFAULT 'active' COMMENT 'active 未结束，done 已结束',
+    `create_time` int unsigned NOT NULL,
+    `update_time` int unsigned NOT NULL,
+    PRIMARY KEY (`id`),
+    KEY `account_env` (`authorizer_appid`, `env`, `status`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='授权小程序道具任务批次';
+
+CREATE TABLE IF NOT EXISTS `cms_wechat_open_virtual_pay_item` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT,
+    `batch_id` int unsigned NOT NULL,
+    `seq` int unsigned NOT NULL,
+    `goods_id` varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `source_item_id` int unsigned NOT NULL DEFAULT 0 COMMENT '发布对应的上传明细',
+    `name` varchar(20) NOT NULL,
+    `price_fen` bigint unsigned NOT NULL,
+    `remark` varchar(1024) NOT NULL,
+    `item_url` text NOT NULL,
+    `status` varchar(16) NOT NULL DEFAULT 'pending' COMMENT 'pending 待提交，running 处理中，success 成功，failed 失败，unknown 待核对',
+    `errcode` int NOT NULL DEFAULT 0,
+    `errmsg` text NOT NULL,
+    `create_time` int unsigned NOT NULL,
+    `update_time` int unsigned NOT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `batch_seq` (`batch_id`, `seq`),
+    UNIQUE KEY `batch_goods` (`batch_id`, `goods_id`),
+    KEY `source_item` (`source_item_id`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='授权小程序道具任务明细';
