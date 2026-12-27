@@ -1,14 +1,14 @@
 <div id="app" class="xpay" v-cloak>
     <header>
         <div><h2>虚拟支付</h2><span class="account">{{ name }} · {{ appid }}</span></div>
-        <el-radio-group v-model="env" size="small" :disabled="busy || uploadVisible" @change="switchEnv">
+        <el-radio-group v-model="env" size="small" :disabled="busy || uploadVisible || orderBusy" @change="switchEnv">
             <el-radio-button :label="1">沙箱环境</el-radio-button>
             <el-radio-button :label="0">正式环境</el-radio-button>
         </el-radio-group>
     </header>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon></el-alert>
     <el-tabs v-if="loaded" v-model="tab" @tab-click="changeTab">
-        <el-tab-pane label="道具管理" name="goods">
+        <el-tab-pane v-if="permissions.goods" label="道具管理" name="goods">
             <el-alert v-if="notice" type="warning" :title="notice" :closable="false" show-icon></el-alert>
             <template v-if="!detail">
                 <div class="toolbar">
@@ -107,6 +107,11 @@
                 </el-table>
             </template>
         </el-tab-pane>
+        <el-tab-pane v-if="permissions.query" label="订单查询" name="orders">
+            <virtual-order :key="env" :notice="notice" :account="name + ' · ' + appid + ' · ' + environment"
+                           :can-refund="permissions.refund" :request="request" :money="money" :time="time"
+                           @busy="orderBusy = $event"></virtual-order>
+        </el-tab-pane>
         <el-tab-pane v-if="permissions.configure" label="基础配置" name="config">
             <div class="config">
                 <h3>{{ environment }} AppKey</h3>
@@ -179,12 +184,13 @@
     @media (max-width: 740px) {.xpay {margin:4px; padding:14px}}
 </style>
 {include file="open/xpay/excel" /}
+{include file="open/xpay/order" /}
 <script>
     $(function () {
         new Vue({
             el: '#app',
             data: {
-                appid: '', name: '', env: 1, tab: 'goods', authorized: false, configured: [], keyInput: '',
+                appid: '', name: '', env: 1, tab: '{$xpayEntry}' === 'query' ? 'orders' : 'goods', orderBusy: false, authorized: false, configured: [], keyInput: '',
                 permissions: {}, loaded: false, busy: false, error: '', page: 1, total: 0, batches: [],
                 detail: null, selected: [], uploadVisible: false, rows: [], excelError: '', excelAction: '',
                 polling: false, timer: null, pollMessage: '', generation: 0,
@@ -234,11 +240,11 @@
                 canAdvance(batch) {
                     return batch.status === 'active' && !this.notice && this.permissions[batch.operation]
                 },
-                async request(action, data) {
+                async request(action, data, read = false) {
                     const res = await $.ajax({
-                        url: '/wechat/open.xpay/' + action, type: action === 'index' ? 'GET' : 'POST',
+                        url: '/wechat/open.xpay/' + action, type: read ? 'GET' : 'POST',
                         data: Object.assign({authorizer_appid: this.appid, env: this.env}, data),
-                        dataType: 'json', global: false, timeout: 20000
+                        dataType: 'json', global: false, timeout: action === 'refund' ? 35000 : 20000
                     })
                     if (!res.status) throw new Error(res.msg || '操作失败')
                     return res.data
@@ -272,7 +278,7 @@
                     this.selected = []
                     this.busy = true
                     try {
-                        const data = await this.request('index', {data: 1, page: this.page, batch_id: id || 0})
+                        const data = await this.request('{$xpayEntry}', {data: 1, page: this.page, batch_id: id || 0}, true)
                         if (generation !== this.generation) return
                         Object.assign(this, data)
                         this.loaded = true

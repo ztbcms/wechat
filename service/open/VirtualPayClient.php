@@ -7,10 +7,11 @@ use EasyWeChat\Kernel\Exceptions\HttpException;
 use EasyWeChat\Kernel\Exceptions\RuntimeException as EasyWeChatRuntimeException;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\RequestException;
+use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
 
-/** 微信虚拟支付道具接口，每次调用只处理一个道具。 */
+/** 微信虚拟支付签名接口。 */
 class VirtualPayClient
 {
     /** @var object EasyWeChat 授权小程序客户端 */
@@ -61,7 +62,7 @@ class VirtualPayClient
     {
         $body = json_encode(['env' => $this->env] + $data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if ($body === false) {
-            throw new RuntimeException('道具数据编码失败');
+            throw new RuntimeException('请求数据编码失败');
         }
         $signature = hash_hmac('sha256', $path . '&' . $body, $this->key);
         try {
@@ -136,5 +137,32 @@ class VirtualPayClient
     public function queryPublish(): array
     {
         return $this->requestSigned('/xpay/query_publish_goods');
+    }
+
+    /**
+     * 查询支付单或退款单。
+     * @param array $data
+     * @return array
+     * @throws RuntimeException
+     */
+    public function queryOrder(array $data): array
+    {
+        $response = $this->requestSigned('/xpay/query_order', $data);
+        // 微信请求使用 0/1，响应环境编码为 1/2。
+        if (isset($response['order']['env_type']) && $response['order']['env_type'] !== $this->env + 1) {
+            throw new InvalidArgumentException('微信返回的订单环境不一致');
+        }
+        return $response;
+    }
+
+    /**
+     * 启动退款任务，最终结果需按退款单号查询。
+     * @param array $data
+     * @return array
+     * @throws RuntimeException
+     */
+    public function refundOrder(array $data): array
+    {
+        return $this->requestSigned('/xpay/refund_order', $data);
     }
 }

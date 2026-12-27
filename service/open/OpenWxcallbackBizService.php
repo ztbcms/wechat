@@ -10,7 +10,12 @@ use EasyWeChat\Kernel\Messages\Message;
 
 class OpenWxcallbackBizService extends BaseService
 {
-    // 添加推送日志
+    /**
+     * 记录推送，虚拟支付退款通知不留存正文。
+     * @param string $authorizer_appid
+     * @param array $message
+     * @return bool
+     */
     static function addWxcallbackBizRecord($authorizer_appid, $message)
     {
         $record = new \app\wechat\model\open\OpenWxcallbackBiz();
@@ -18,7 +23,7 @@ class OpenWxcallbackBizService extends BaseService
             'authorizer_appid' => $authorizer_appid,
             'msg_type' => $message['MsgType'],
             'event' => $message['Event'] ?? '',
-            'body' => json_encode($message),
+            'body' => ($message['Event'] ?? '') === 'xpay_refund_notify' ? '{}' : json_encode($message),
             'create_time' => $message['CreateTime'],
             'receive_time' => time(),
         ]);

@@ -60,6 +60,7 @@ class AuthorizerAdmin extends AdminController
             $total_items = $model->where($where)->count();
             return self::returnSuccessJson([
                 'items' => $lists,
+                'can_query_xpay' => AdminUserService::getInstance()->hasPermission('wechat', 'open.xpay', 'query'),
                 'can_view_xpay' => AdminUserService::getInstance()->hasPermission('wechat', 'open.xpay', 'index'),
                 'total_items' => $total_items,
                 'page' => intval($page),
