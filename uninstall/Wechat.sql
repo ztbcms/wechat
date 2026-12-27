@@ -24,3 +24,6 @@ DROP TABLE IF EXISTS `cms_wechat_wxpay_redpack`;
 
 
 
+DROP TABLE IF EXISTS `cms_wechat_open_virtual_pay_item`;
+DROP TABLE IF EXISTS `cms_wechat_open_virtual_pay_batch`;
+DROP TABLE IF EXISTS `cms_wechat_open_virtual_pay_config`;

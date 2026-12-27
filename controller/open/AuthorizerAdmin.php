@@ -6,6 +6,7 @@
 namespace app\wechat\controller\open;
 
 
+use app\admin\service\AdminUserService;
 use app\common\controller\AdminController;
 use app\common\service\kv\KV;
 use app\wechat\libs\open\CacheKeyBuilder;
@@ -59,6 +60,7 @@ class AuthorizerAdmin extends AdminController
             $total_items = $model->where($where)->count();
             return self::returnSuccessJson([
                 'items' => $lists,
+                'can_view_xpay' => AdminUserService::getInstance()->hasPermission('wechat', 'open.xpay', 'index'),
                 'total_items' => $total_items,
                 'page' => intval($page),
                 'limit' => intval($page_size),

@@ -170,6 +170,34 @@ return [
                 "name"   => "授权账号",
                 "child"  => [
                     [
+                        "route"  => "wechat/open.xpay/index",
+                        "type"   => 1,
+                        "status" => 0,
+                        "name"   => "虚拟支付 · 查看道具任务",
+                        "remark" => "",
+                    ],
+                    [
+                        "route"  => "wechat/open.xpay/upload",
+                        "type"   => 1,
+                        "status" => 0,
+                        "name"   => "虚拟支付 · 上传道具",
+                        "remark" => "",
+                    ],
+                    [
+                        "route"  => "wechat/open.xpay/publish",
+                        "type"   => 1,
+                        "status" => 0,
+                        "name"   => "虚拟支付 · 发布道具",
+                        "remark" => "",
+                    ],
+                    [
+                        "route"  => "wechat/open.xpay/configure",
+                        "type"   => 1,
+                        "status" => 0,
+                        "name"   => "虚拟支付 · 基础配置",
+                        "remark" => "",
+                    ],
+                    [
                         "route"  => "wechat/open.MiniProgramEmbeddedAdmin/index",
                         "type"   => 1,
                         "status" => 0,
