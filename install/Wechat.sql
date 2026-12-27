@@ -487,7 +487,7 @@ CREATE TABLE IF NOT EXISTS `cms_wechat_open_virtual_pay_batch` (
     `operation` varchar(10) NOT NULL COMMENT 'upload 上传，publish 发布',
     `source_batch_id` int unsigned NOT NULL DEFAULT 0 COMMENT '发布对应的上传批次',
     `operator_id` int unsigned NOT NULL,
-    `status` varchar(16) NOT NULL DEFAULT 'active' COMMENT 'active 未结束，done 已结束',
+    `status` varchar(16) NOT NULL DEFAULT 'active' COMMENT 'active 处理中，paused 已暂停，done 已结束',
     `create_time` int unsigned NOT NULL,
     `update_time` int unsigned NOT NULL,
     PRIMARY KEY (`id`),

@@ -15,6 +15,9 @@ class VirtualPayBatchService
     /** 道具明细表 */
     private const ITEM = 'wechat_open_virtual_pay_item';
 
+    /** 签名、凭证、IP 白名单及接口权限错误会影响整个批次。 */
+    private const ACCOUNT_ERRORS = [268490003, 40001, 40014, 40164, 42001, 48001, 48002];
+
     /** @var array 当前账号及环境 */
     private $scope;
 
@@ -214,7 +217,7 @@ class VirtualPayBatchService
             if (!Db::name(VirtualPayConfigService::TABLE)->where($this->scope)->lock(true)->find()) {
                 throw new InvalidArgumentException('请先配置当前环境的 AppKey');
             }
-            $active = Db::name(self::BATCH)->where($this->scope)->where('status', 'active')->value('id');
+            $active = Db::name(self::BATCH)->where($this->scope)->whereIn('status', ['active', 'paused'])->value('id');
             if ($active) {
                 throw new InvalidArgumentException("请先回到批次 #{$active} 继续处理");
             }
@@ -239,33 +242,56 @@ class VirtualPayBatchService
      * @param int $id
      * @param string $operation
      * @param VirtualPayClient $client
+     * @param bool $resume 是否由用户主动恢复暂停的批次
      * @return array
      * @throws InvalidArgumentException
      */
-    public function advance(int $id, string $operation, VirtualPayClient $client): array
+    public function advance(int $id, string $operation, VirtualPayClient $client, bool $resume = false): array
     {
-        $batch = $this->batch($id);
-        if ($batch['operation'] !== $operation) {
-            throw new InvalidArgumentException('任务类型不匹配');
-        }
         $lock = 'wxgoods:' . $this->scope['authorizer_appid'] . ':' . $this->scope['env'];
         if (!Db::query('SELECT GET_LOCK(?, 0) AS acquired', [$lock], true)[0]['acquired']) {
             return ['message' => '其他窗口正在处理，请稍候'];
         }
         try {
+            $batch = $this->batch($id);
+            if ($batch['operation'] !== $operation) {
+                throw new InvalidArgumentException('任务类型不匹配');
+            }
+            if ($batch['status'] === 'paused' && !$resume) {
+                return ['message' => '批次已暂停，请检查配置或授权后手动恢复'];
+            }
             $item = Db::name(self::ITEM)->where('batch_id', $id)
                 ->whereIn('status', ['pending', 'running'])->order('seq')->find();
+            if ($batch['status'] === 'paused') {
+                // 恢复后清除原错误提示，保留等待其他任务结束的标志。
+                if ($item) {
+                    $waiting = (int) $item['errcode'] === 268490012;
+                    $this->record($item['id'], $item['status'], '', $waiting ? 268490012 : 0);
+                }
+                $this->setBatchStatus($id, 'active');
+            }
             $message = '';
             if ($item) {
                 $message = $this->step($item, $operation, $client);
             }
             if (!Db::name(self::ITEM)->where('batch_id', $id)->whereIn('status', ['pending', 'running'])->count()) {
-                Db::name(self::BATCH)->where('id', $id)->update(['status' => 'done', 'update_time' => time()]);
+                $this->setBatchStatus($id, 'done');
             }
             return ['message' => $message];
         } finally {
             Db::query('SELECT RELEASE_LOCK(?)', [$lock], true);
         }
+    }
+
+    /**
+     * 在当前账号和环境的互斥锁内更新批次状态。
+     * @param int $id
+     * @param string $status
+     * @return void
+     */
+    private function setBatchStatus(int $id, string $status): void
+    {
+        Db::name(self::BATCH)->where('id', $id)->update(['status' => $status, 'update_time' => time()]);
     }
 
     /**
@@ -302,6 +328,16 @@ class VirtualPayBatchService
                 $this->record($id, 'pending', '', $code);
             }
             return $code === 268490015 ? '微信请求频率受限，稍后重试' : '微信任务处理中，稍后重试';
+        }
+        if (in_array($code, self::ACCOUNT_ERRORS, true)) {
+            $reason = $code === 268490003 ? '签名错误，请检查当前环境的 AppKey' : '请检查微信接口权限、授权凭证和 IP 白名单';
+            $message = "微信错误（{$code}）：{$reason}";
+            // 只有明确拒绝启动时才允许重试提交。查询中断时保留在途或等待占用的状态。
+            Db::transaction(function () use ($item, $id, $waiting, $message, $code) {
+                $this->record($id, $item['status'], $message, $waiting ? 268490012 : $code);
+                $this->setBatchStatus($item['batch_id'], 'paused');
+            });
+            return $message;
         }
         if ($code !== 0) {
             $reason = $result['errmsg'] ?? '微信接口调用失败';
@@ -343,6 +379,15 @@ class VirtualPayBatchService
             }
             $state = $row[$operation . '_status'] ?? null;
             if ($state === 2) {
+                // 微信可能返回同 ID 的历史任务，图片转存后的地址不参与比对。
+                if ($operation === 'upload' && (
+                    ($row['name'] ?? null) !== $item['name']
+                    || ($row['price'] ?? null) !== (int) $item['price_fen']
+                    || ($row['remark'] ?? null) !== $item['remark']
+                )) {
+                    $this->record($item['id'], 'unknown', '微信返回的名称、价格或备注缺失或不一致，请到微信后台核对');
+                    return;
+                }
                 $this->record($item['id'], 'success');
                 return;
             }

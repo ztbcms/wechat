@@ -37,6 +37,7 @@
                     </el-table-column>
                     <el-table-column label="处理结果" min-width="220">
                         <template slot-scope="s">
+                            <span v-if="s.row.status === 'paused'" class="unknown">已暂停</span>
                             <span class="success">成功 {{ s.row.counts.success || 0 }}</span>
                             <span class="failed">失败 {{ s.row.counts.failed || 0 }}</span>
                             <span class="unknown">待核对 {{ s.row.counts.unknown || 0 }}</span>
@@ -63,6 +64,8 @@
                     <div>
                         <el-button v-if="detail.source_batch_id > 0" size="small" @click="load(detail.source_batch_id)">查看来源批次</el-button>
                         <el-button size="small" icon="el-icon-refresh" :disabled="busy" @click="load(detail.id)">刷新</el-button>
+                        <el-button v-if="detail.status === 'paused' && permissions[detail.operation]" type="primary"
+                                   size="small" :disabled="!!notice || busy || polling" @click="resumeBatch">恢复处理</el-button>
                         <el-button v-if="canSelect" type="primary" size="small" :disabled="!selected.length || busy"
                                    @click="confirmPublish">发布选中道具（{{ selected.length }}）</el-button>
                     </div>
@@ -71,6 +74,8 @@
                     <i :class="polling ? 'el-icon-loading' : 'el-icon-info'"></i>
                     {{ pollMessage || (polling ? '正在逐个处理，离开详情后暂停后续提交。' : '任务未结束，可刷新查看最新记录。') }}
                 </div>
+                <el-alert v-if="detail.status === 'paused'" type="warning" :closable="false" show-icon
+                          :title="'批次已暂停。请按下方说明修正配置或授权，再由具备' + operation(detail) + '权限的人员点击「恢复处理」。'"></el-alert>
                 <el-table :key="detail.id + (canSelect ? '-select' : '-view')" :data="detail.items" size="medium" @selection-change="selected = $event">
                     <el-table-column v-if="canSelect" type="selection" :selectable="selectable" width="48"></el-table-column>
                     <el-table-column label="道具名称 / ID" min-width="175">
@@ -189,7 +194,7 @@
                     if (!this.configured.includes(this.env)) return this.environment + '尚未配置 AppKey，请联系有基础配置权限的管理员。'
                     return ''
                 },
-                active() { return this.batches.find(row => row.status === 'active') },
+                active() { return this.batches.find(row => ['active', 'paused'].includes(row.status)) },
                 canSelect() {
                     return this.permissions.publish && !this.notice && this.detail && this.detail.operation === 'upload'
                         && this.detail.status === 'done' && !this.active
@@ -211,7 +216,7 @@
                 finished(row) { return this.count(row) - (row.counts.pending || 0) - (row.counts.running || 0) },
                 progressColor(row) {
                     if (row.status === 'active') return '#409eff'
-                    if (row.counts.unknown || row.counts.failed) return '#d88b25'
+                    if (row.status === 'paused' || row.counts.unknown || row.counts.failed) return '#d88b25'
                     return '#18a578'
                 },
                 percent(row) { return Math.round(this.finished(row) * 100 / (this.count(row) || 1)) },
@@ -271,13 +276,23 @@
                         this.busy = false
                     }
                 },
-                async pollBatch(generation) {
+                resumeBatch() {
+                    if (this.polling || this.busy || this.notice || !this.permissions[this.detail.operation]) return
+                    this.error = ''
+                    this.polling = true
+                    this.pollBatch(this.generation, 'resume')
+                },
+                async pollBatch(generation, mode = 'advance') {
                     if (generation !== this.generation || !this.polling) return
                     try {
-                        const data = await this.request(this.detail.operation, {mode: 'advance', batch_id: this.detail.id})
+                        const data = await this.request(this.detail.operation, {mode, batch_id: this.detail.id})
                         if (generation !== this.generation) return
                         this.detail = data.detail
                         this.pollMessage = data.message
+                        if (this.detail.status === 'paused') {
+                            this.stopPolling()
+                            return
+                        }
                         if (this.detail.status === 'done') {
                             this.load(this.detail.id)
                             return
@@ -286,7 +301,7 @@
                     } catch (e) {
                         if (generation !== this.generation) return
                         this.stopPolling()
-                        this.error = (e.message || '网络请求中断') + '。点击「刷新」可恢复处理。'
+                        this.error = (e.message || '网络请求中断') + '。请刷新核对任务状态。'
                     }
                 },
                 async saveKey() {
@@ -296,7 +311,7 @@
                         await this.request('configure', {virtual_pay_key: this.keyInput})
                         this.keyInput = ''
                         this.$message.success(this.environment + '密钥已保存')
-                        await this.load()
+                        await this.load(this.detail && this.detail.id)
                     } catch (e) {
                         this.$message.error(e.message || '保存失败，请重新检查配置状态')
                     } finally {

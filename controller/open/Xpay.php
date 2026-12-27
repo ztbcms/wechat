@@ -2,6 +2,7 @@
 
 namespace app\wechat\controller\open;
 
+use think\facade\Db;
 use think\Request;
 use think\response\Json;
 use app\admin\service\AdminUserService;
@@ -12,6 +13,7 @@ use app\wechat\service\open\VirtualPayBatchService;
 use app\wechat\service\open\VirtualPayClient;
 use app\wechat\service\open\VirtualPayConfigService;
 use InvalidArgumentException;
+use RuntimeException;
 use Throwable;
 
 /** 授权小程序虚拟支付，四个操作由 AdminAuth 分别鉴权。 */
@@ -98,41 +100,53 @@ class Xpay extends AdminController
             $account = $this->account($request->post('authorizer_appid'));
             $appid = $account->authorizer_appid;
             $env = $this->environment($request->post('env'));
-            $uid = AdminUserService::getInstance()->getInfo()['id'];
-            $id = 0;
-            if ($operation === 'configure') {
-                $key = $request->post('virtual_pay_key');
-                VirtualPayConfigService::saveKey($appid, $env, is_string($key) ? $key : '', $uid);
-                $label = '更新 AppKey';
-            } else {
+            $mode = $request->post('mode');
+            $service = new VirtualPayBatchService($appid, $env);
+            if ($operation !== 'configure') {
                 if (!$this->hasScope($account)) {
                     return self::returnErrorJson('缺少虚拟支付权限集 157，请同步账号详情或重新授权');
                 }
-                $service = new VirtualPayBatchService($appid, $env);
-                if ($request->post('mode') === 'advance') {
+                if (in_array($mode, ['advance', 'resume'], true)) {
                     $id = (int) $request->post('batch_id');
                     $client = VirtualPayClient::forAccount($appid, $env);
-                    $result = $service->advance($id, $operation, $client);
+                    $result = $service->advance($id, $operation, $client, $mode === 'resume');
                     return self::returnSuccessJson($result + ['detail' => $service->detail($id)]);
                 }
-                $rows = json_decode((string) $request->post('items', ''), true);
-                if ($request->post('mode') !== 'create' || !is_array($rows)) {
+                if ($mode !== 'create') {
                     return self::returnErrorJson('请检查提交的道具信息');
                 }
-                VirtualPayConfigService::getSigningKey($appid, $env);
-                if ($operation === 'upload') {
-                    $id = $service->createUploadBatch($rows, $uid);
-                    $label = '上传';
-                } else {
-                    $id = $service->createPublishBatch((int) $request->post('source_batch_id'), $rows, $uid);
-                    $label = '发布';
-                }
             }
-            UserOperateLogService::addUserOperateLog([
-                'source_type' => 'wechat_xpay',
-                'source' => $id,
-                'content' => "虚拟支付 {$label}，小程序 {$appid}，环境 {$env}",
-            ]);
+            // 仅将本地写入和业务日志一起提交，微信调用在事务外完成。
+            $id = Db::transaction(function () use ($request, $operation, $appid, $env, $service) {
+                $uid = AdminUserService::getInstance()->getInfo()['id'];
+                if ($operation === 'configure') {
+                    $key = $request->post('virtual_pay_key');
+                    VirtualPayConfigService::saveKey($appid, $env, is_string($key) ? $key : '', $uid);
+                    $label = '更新 AppKey';
+                    $id = 0;
+                } else {
+                    $rows = json_decode((string) $request->post('items', ''), true);
+                    if (!is_array($rows)) {
+                        throw new InvalidArgumentException('请检查提交的道具信息');
+                    }
+                    VirtualPayConfigService::getSigningKey($appid, $env);
+                    if ($operation === 'upload') {
+                        $id = $service->createUploadBatch($rows, $uid);
+                        $label = '上传';
+                    } else {
+                        $id = $service->createPublishBatch((int) $request->post('source_batch_id'), $rows, $uid);
+                        $label = '发布';
+                    }
+                }
+                if (!UserOperateLogService::addUserOperateLog([
+                    'source_type' => 'wechat_xpay',
+                    'source' => $id,
+                    'content' => "虚拟支付 {$label}，小程序 {$appid}，环境 {$env}",
+                ])) {
+                    throw new RuntimeException('写入操作日志失败');
+                }
+                return $id;
+            });
             return self::returnSuccessJson(['batch_id' => $id]);
         } catch (InvalidArgumentException $e) {
             return self::returnErrorJson($e->getMessage());
