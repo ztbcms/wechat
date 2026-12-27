@@ -166,14 +166,14 @@ php think wechat:start-push-ticket
 ### 部署准备
 
 1. 确认小程序已开通虚拟支付并授权权限集 157，第三方平台的 Ticket 和授权令牌可用。缺少权限时先同步账号详情，必要时重新授权。
-2. 部署 PHP Sodium 扩展，在服务端 `.env` 的 `[wechat]` 中配置 `virtual_pay_master_key`。使用独立的 32 字节随机密钥并进行 Base64 编码，无默认值。可用下方命令在部署机器生成。各实例共用同一密钥，妥善备份，直接更换会导致已有密文无法读取。
+2. 各小程序的沙箱和现网 AppKey 以明文保存在配置表的 `app_key` 字段中。限制数据库、备份和 SQL 日志的读取权限。新装无需配置加密主密钥。
 3. 新装随 `install/Wechat.sql` 建表。存量站点通过配套迁移或仅执行其中三条 `cms_wechat_open_virtual_pay_*` 建表语句，替换站点前缀。主应用的两张操作日志表需支持完整 IPv6 地址。先同步主应用的操作日志过滤，确保配置请求不会保存 `virtual_pay_key` 和响应正文，再开放配置权限。
 4. 在 `tp6/` 运行 `php think module:menu-sync wechat --dry-run` 核对差异，再运行 `php think module:menu-sync wechat`。按角色授予查看道具任务权限，并按需分别授予上传、发布和基础配置权限。
 5. 首次进入默认选中沙箱环境。管理员在「基础配置」分别保存小程序的沙箱和现网 AppKey。页面只能查看配置状态或替换 AppKey。部署后用沙箱检查上传、查询、发布和恢复，再由操作人员确认正式环境的发布。
 
-```sh
-php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'
-```
+### 从密文存储升级
+
+已有 `key_ciphertext` 字段的站点请先暂停虚拟支付操作并备份配置表。在 `tp6/` 执行 `php think migrate:run`，仅执行建表 SQL 无法转换旧表。有历史密文时，迁移需临时保留 PHP Sodium 和原有的 `[wechat]` 下的 `virtual_pay_master_key`。解密失败时核对旧密钥后重试。升级并验证签名成功后可删除该配置。回退到密文版本时需恢复升级前的配置表和原主密钥。
 
 ### 操作与恢复
 
@@ -197,7 +197,7 @@ php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'
 
 ![签名异常后暂停批次](docs/virtual-pay-paused.png)
 
-上传成功时核对道具 ID、名称、价格和备注，图片经微信转存，地址不作比对。查询在途道具时，若微信返回无任务（`status=0`）或明细无法确认当前道具结果，系统标记「待核对」，确认微信空闲后继续下一条。请在微信公众平台核实该条的实际状态，避免重复操作。回退版本时保留三张表和主密钥，已发往微信的发布不会随代码回退撤销。
+上传成功时核对道具 ID、名称、价格和备注，图片经微信转存，地址不作比对。查询在途道具时，若微信返回无任务（`status=0`）或明细无法确认当前道具结果，系统标记「待核对」，确认微信空闲后继续下一条。请在微信公众平台核实该条的实际状态，避免重复操作。回退版本时保留道具批次和明细表，已发往微信的发布不会随代码回退撤销。
 
 [微信接入指南](https://developers.weixin.qq.com/miniprogram/dev/platform-capabilities/business-capabilities/virtual-payment.html) · [上传](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_start_upload_goods.html) · [查上传](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_query_upload_goods.html) · [发布](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_start_publish_goods.html) · [查发布](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_query_publish_goods.html)
 
