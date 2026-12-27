@@ -49,9 +49,11 @@
             }
             // 数字单元格可能通过格式保留前导零。价格则读取原值，避免显示格式掩盖多余的小数位。
             const goodsId = id && id.t === 'n' && /^\d+$/.test(id.w) ? id.w : value(id)
+            // 复用模板时，单元格文字可能已更新而超链接仍指向旧图。
+            const imageText = value(image)
             const item = {
                 goods_id: goodsId, name: value(name), price: value(price),
-                item_url: image && image.l ? image.l.Target.trim() : value(image),
+                item_url: image && image.l && !validImage(imageText) ? image.l.Target.trim() : imageText,
                 remark: value(remark) || value(name)
             }
             if (!/^[A-Za-z0-9_-]{1,20}$/.test(item.goods_id)) throw new Error('道具 ID 限 1–20 位字母、数字、下划线或短横线')

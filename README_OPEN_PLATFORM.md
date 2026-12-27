@@ -179,7 +179,7 @@ php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'
 
 在「道具管理」选择环境，点击「上传道具」。可逐行填写，也可点击「从 Excel 导入」选择微信道具定价表，或下载空白模板填写。每个小程序可分别导入同一份文件，请在提交前核对账号和环境。
 
-- 浏览器只读取 `.xlsx` 的首个工作表。首个非空行应包含「道具id、道具名称、道具图片、道具价格、备注」，列顺序不限。建议将 ID 列设为文本以保留前导零。价格按元填写，最多两位小数，服务端换算为分。图片可使用微信可访问的 JPG、PNG 地址或微信道具图片链接，支持单元格超链接。备注空白时使用道具名称。
+- 浏览器只读取 `.xlsx` 的首个工作表。首个非空行应包含「道具id、道具名称、道具图片、道具价格、备注」，列顺序不限。建议将 ID 列设为文本以保留前导零。价格按元填写，最多两位小数，服务端换算为分。图片可使用微信可访问的 JPG、PNG 地址或微信道具图片链接，优先读取单元格内有效的图片地址，其次读取超链接目标。备注空白时使用道具名称。
 - 导入跳过空行，保留已填写的道具并追加有效数据。如果 ID 重复或内容不合规，整次导入取消并提示错误行号，修正后可重新选择文件。
 - 文件在本地解析，导入后仍可编辑、增删。点击「提交上传」才会发送列表并创建当前账号和环境的任务。
 
@@ -193,10 +193,10 @@ php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'
 
 微信每次只处理一个道具，查询接口按环境返回当前结果。同一账号和环境一次处理一个批次。离开详情后停止轮询，微信已受理的任务仍可能完成。再次进入对应环境的「任务记录」，点击「继续处理」，先查询在途结果。仅有查看权限的人员不会推进任务。
 
-若微信提示签名或授权异常，整个批次暂停。检查当前环境的 AppKey、授权和 IP 白名单，修正后由具备对应上传或发布权限的人员在详情中点击「恢复处理」。已受理的道具会继续查询。
+若获取或刷新微信授权凭证失败，或微信提示签名或授权异常，整个批次暂停。检查第三方平台 Ticket、当前环境的 AppKey、授权和 IP 白名单，修正后由具备对应上传或发布权限的人员在详情中点击「恢复处理」。已受理的道具会继续查询。
 
 ![签名异常后暂停批次](docs/virtual-pay-paused.png)
 
-上传成功时核对道具 ID、名称、价格和备注，图片经微信转存，地址不作比对。若返回明细无法确认当前道具结果，系统标记「待核对」，确认微信空闲后继续下一条。请在微信公众平台核实该条的实际状态，避免重复操作。回退版本时保留三张表和主密钥，已发往微信的发布不会随代码回退撤销。
+上传成功时核对道具 ID、名称、价格和备注，图片经微信转存，地址不作比对。查询在途道具时，若微信返回无任务（`status=0`）或明细无法确认当前道具结果，系统标记「待核对」，确认微信空闲后继续下一条。请在微信公众平台核实该条的实际状态，避免重复操作。回退版本时保留三张表和主密钥，已发往微信的发布不会随代码回退撤销。
 
 [微信接入指南](https://developers.weixin.qq.com/miniprogram/dev/platform-capabilities/business-capabilities/virtual-payment.html) · [上传](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_start_upload_goods.html) · [查上传](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_query_upload_goods.html) · [发布](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_start_publish_goods.html) · [查发布](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_query_publish_goods.html)

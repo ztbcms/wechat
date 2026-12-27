@@ -3,6 +3,10 @@
 namespace app\wechat\service\open;
 
 use app\wechat\service\OpenService;
+use EasyWeChat\Kernel\Exceptions\HttpException;
+use EasyWeChat\Kernel\Exceptions\RuntimeException as EasyWeChatRuntimeException;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\RequestException;
 use RuntimeException;
 use Throwable;
 
@@ -68,6 +72,15 @@ class VirtualPayClient
                 'timeout' => 10,
             ]);
         } catch (Throwable $e) {
+            // SDK 获取或刷新凭证时可能返回业务错误，也可能在令牌接口上超时。
+            $tokenRequest = ($e instanceof ConnectException || $e instanceof RequestException)
+                && in_array($e->getRequest()->getUri()->getPath(), [
+                    '/cgi-bin/component/api_component_token',
+                    '/cgi-bin/component/api_authorizer_token',
+                ], true);
+            if ($tokenRequest || $e instanceof HttpException || $e instanceof EasyWeChatRuntimeException) {
+                throw new VirtualPayCredentialException('获取微信授权凭证失败，请检查第三方平台 Ticket 和小程序授权');
+            }
             // SDK 异常可能包含带签名的完整 URL，不向页面或操作日志传递。
             throw new RuntimeException('未收到微信响应，请重新查询');
         }

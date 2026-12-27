@@ -219,7 +219,9 @@ class VirtualPayBatchService
             if (!Db::name(VirtualPayConfigService::TABLE)->where($this->scope)->lock(true)->find()) {
                 throw new InvalidArgumentException('请先配置当前环境的 AppKey');
             }
-            $active = Db::name(self::BATCH)->where($this->scope)->whereIn('status', ['active', 'paused'])->value('id');
+            // 外层事务读取 AppKey 时可能已建立快照，等待配置行锁后需读取最新批次。
+            $active = Db::name(self::BATCH)->where($this->scope)
+                ->whereIn('status', ['active', 'paused'])->lock(true)->value('id');
             if ($active) {
                 throw new InvalidArgumentException("请先回到批次 #{$active} 继续处理");
             }
@@ -320,6 +322,8 @@ class VirtualPayBatchService
             } else {
                 $result = $upload ? $client->queryUpload() : $client->queryPublish();
             }
+        } catch (VirtualPayCredentialException $e) {
+            return $this->pause($item, $e->getMessage(), 0);
         } catch (RuntimeException $e) {
             // 启动请求超时也可能已受理。保留 running，下一轮只查询。
             return '未收到有效微信响应，稍后查询';
@@ -333,13 +337,7 @@ class VirtualPayBatchService
         }
         if (in_array($code, self::ACCOUNT_ERRORS, true)) {
             $reason = $code === 268490003 ? '签名错误，请检查当前环境的 AppKey' : '请检查微信接口权限、授权凭证和 IP 白名单';
-            $message = "微信错误（{$code}）：{$reason}";
-            // 只有明确拒绝启动时才允许重试提交。查询中断时保留在途或等待占用的状态。
-            Db::transaction(function () use ($item, $id, $waiting, $message, $code) {
-                $this->record($id, $item['status'], $message, $waiting ? 268490012 : $code);
-                $this->setBatchStatus($item['batch_id'], 'paused');
-            });
-            return $message;
+            return $this->pause($item, "微信错误（{$code}）：{$reason}", $code);
         }
         if ($code !== 0) {
             $reason = $result['errmsg'] ?? '微信接口调用失败';
@@ -359,6 +357,24 @@ class VirtualPayBatchService
     }
 
     /**
+     * 暂停批次并保留请求前的状态，恢复时在途和等待占用的道具仍先查询。
+     * @param array $item
+     * @param string $message
+     * @param int $code
+     * @return string
+     * @throws \Throwable
+     */
+    private function pause(array $item, string $message, int $code): string
+    {
+        Db::transaction(function () use ($item, $message, $code) {
+            $waiting = (int) $item['errcode'] === 268490012;
+            $this->record($item['id'], $item['status'], $message, $waiting ? 268490012 : $code);
+            $this->setBatchStatus($item['batch_id'], 'paused');
+        });
+        return $message;
+    }
+
+    /**
      * 微信任务状态和道具状态使用不同枚举，只认领本条道具的结果。
      * @param array $item
      * @param string $operation
@@ -371,6 +387,10 @@ class VirtualPayBatchService
         $status = $result['status'] ?? null;
         if (!in_array($status, [0, 1, 2, 3], true)) {
             throw new InvalidArgumentException('无法确认微信任务状态，请稍后查询');
+        }
+        if ($status === 0) {
+            $this->record($item['id'], 'unknown', '微信当前无运行中的任务，请到微信后台核对处理结果');
+            return;
         }
         if ($status === 1) {
             return;
