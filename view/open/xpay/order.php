@@ -227,6 +227,7 @@
                         this.visible = !this.order.blocked
                         this.amount = ''
                         this.warning = '剩余可退金额已变化，本次未提交。请重新填写金额并确认。'
+                        if (this.order.blocked) this.error = '剩余可退金额已变化，本次未提交'
                         return
                     }
                     this.visible = false
