@@ -71,9 +71,11 @@ class VirtualPayBatchService
                 throw new InvalidArgumentException($prefix . '价格必须大于零');
             }
             $url = $item['item_url'];
+            // 微信模板中的道具图片链接没有文件扩展名。
+            $wechatImage = preg_match('~^https://wxaintpcos\.wxqcloud\.qq\.com\.cn/public/[\w-]+/WxaVirtualPay/[\w-]+(?:\?[^#]*)?$~D', $url);
             if (!filter_var($url, FILTER_VALIDATE_URL) || !preg_match('~^https?://~i', $url)
-                || !preg_match('/\.(jpe?g|png)$/i', parse_url($url, PHP_URL_PATH))) {
-                throw new InvalidArgumentException($prefix . '请填写可访问的 JPG 或 PNG 图片地址');
+                || (!$wechatImage && !preg_match('/\.(jpe?g|png)$/i', parse_url($url, PHP_URL_PATH)))) {
+                throw new InvalidArgumentException($prefix . '请填写可访问的 JPG、PNG 或微信道具图片地址');
             }
             $items[$id] = $item;
         }

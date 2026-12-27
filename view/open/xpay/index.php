@@ -121,8 +121,16 @@
     </el-tabs>
     <el-dialog :title="environment + ' · 上传道具'" width="92%" top="8vh" :visible.sync="uploadVisible"
                :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy">
-        <p class="instructions">每行一个道具，全部必填。上传完成后，在批次详情中勾选要发布的道具。</p>
-        <el-table size="small" :data="rows">
+        <div class="instructions">
+            <input ref="excelFile" type="file" accept=".xlsx" hidden @change="importExcel">
+            <el-button size="small" type="primary" plain icon="el-icon-upload2" :disabled="busy" :loading="excelAction === 'import'"
+                       @click="$refs.excelFile.click()">从 Excel 导入</el-button>
+            <el-button size="small" type="text" icon="el-icon-download" :disabled="busy" :loading="excelAction === 'download'"
+                       @click="handleExcel()">下载导入模板</el-button>
+            <span class="secondary">本地读取 .xlsx 首个工作表，追加到下方列表。空备注默认使用道具名称。</span>
+        </div>
+        <el-alert v-if="excelError" :title="excelError" type="error" show-icon @close="excelError = ''"></el-alert>
+        <el-table size="small" :data="rows" max-height="420">
             <el-table-column type="index" width="46"></el-table-column>
             <el-table-column v-for="field in fields" :key="field.key" :label="field.label" :min-width="field.width">
                 <template slot-scope="s">
@@ -137,9 +145,10 @@
             </el-table-column>
         </el-table>
         <el-button type="text" icon="el-icon-plus" @click="addRow">添加一行</el-button>
+        <span class="secondary">每行全部必填。核对后点击「提交上传」，上传完成后再勾选发布。</span>
         <span slot="footer">
             <el-button :disabled="busy" @click="uploadVisible = false">取消</el-button>
-            <el-button type="primary" :loading="busy" @click="submitUpload">提交上传（{{ rows.length }}）</el-button>
+            <el-button type="primary" :loading="busy && !excelAction" :disabled="busy" @click="submitUpload">提交上传（{{ rows.length }}）</el-button>
         </span>
     </el-dialog>
 </div>
@@ -169,6 +178,7 @@
     .xpay a {color:#216ac4; text-decoration:none}
     @media (max-width: 740px) {.xpay {margin:4px; padding:14px}}
 </style>
+{include file="open/xpay/excel" /}
 <script>
     $(function () {
         new Vue({
@@ -176,7 +186,7 @@
             data: {
                 appid: '', name: '', env: 1, tab: 'goods', authorized: false, configured: [], keyInput: '',
                 permissions: {}, loaded: false, busy: false, error: '', page: 1, total: 0, batches: [],
-                detail: null, selected: [], uploadVisible: false, rows: [],
+                detail: null, selected: [], uploadVisible: false, rows: [], excelError: '', excelAction: '',
                 polling: false, timer: null, pollMessage: '', generation: 0,
                 labels: {pending: '待提交', running: '处理中', success: '成功', failed: '失败', unknown: '待核对'},
                 fields: [
@@ -319,12 +329,37 @@
                     }
                 },
                 openUpload() {
+                    this.excelError = ''
                     this.rows = []
                     this.addRow()
                     this.uploadVisible = true
                 },
                 addRow() {
                     this.rows.push({goods_id: '', name: '', price: '', remark: '', item_url: ''})
+                },
+                importExcel(event) {
+                    const file = event.target.files[0]
+                    event.target.value = ''
+                    if (file) this.handleExcel(file)
+                },
+                async handleExcel(file) {
+                    if (this.busy) return
+                    this.excelError = ''
+                    this.excelAction = file ? 'import' : 'download'
+                    this.busy = true
+                    try {
+                        if (file && !/\.xlsx$/i.test(file.name)) throw new Error('请选择 .xlsx 文件')
+                        const XLSX = await goodsExcel.load()
+                        if (!file) return goodsExcel.download(XLSX)
+                        const result = goodsExcel.parse(XLSX, await file.arrayBuffer(), this.rows)
+                        this.rows = result.rows
+                        this.$message.success('已导入 ' + result.count + ' 个道具，请核对后提交上传')
+                    } catch (e) {
+                        this.excelError = e.message || 'Excel 处理失败，请重试'
+                    } finally {
+                        this.excelAction = ''
+                        this.busy = false
+                    }
                 },
                 submitUpload() {
                     this.createBatch('upload', this.rows, 0)
