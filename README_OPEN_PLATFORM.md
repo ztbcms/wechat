@@ -200,3 +200,31 @@ php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'
 上传成功时核对道具 ID、名称、价格和备注，图片经微信转存，地址不作比对。查询在途道具时，若微信返回无任务（`status=0`）或明细无法确认当前道具结果，系统标记「待核对」，确认微信空闲后继续下一条。请在微信公众平台核实该条的实际状态，避免重复操作。回退版本时保留三张表和主密钥，已发往微信的发布不会随代码回退撤销。
 
 [微信接入指南](https://developers.weixin.qq.com/miniprogram/dev/platform-capabilities/business-capabilities/virtual-payment.html) · [上传](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_start_upload_goods.html) · [查上传](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_query_upload_goods.html) · [发布](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_start_publish_goods.html) · [查发布](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_query_publish_goods.html)
+
+## 授权小程序虚拟支付订单查询与退款
+
+沿用授权小程序的虚拟支付权限集 157、环境和 AppKey。仅支持现金单。无需新建订单表、退款表或定时任务。
+
+### 授权和上线
+
+1. 先配套升级主应用的 `OperationlogModel::record()`，将 `open.xpay` 的 `query`、`refund` 纳入日志过滤，避免保存 OpenID、单号、金额和响应正文。通用推送日志也不保存 `xpay_refund_notify` 的正文。
+2. 在 `tp6/` 运行 `php think module:menu-sync wechat --dry-run` 核对差异，确认后运行 `php think module:menu-sync wechat`。为可进入「授权账号」的角色授予「虚拟支付 · 订单查询」。需要退款时再授予「虚拟支付 · 发起退款」。仅查单角色无需查看道具任务。
+3. 使用测试小程序的沙箱订单验证查询、部分退款、剩余金额和到账状态。退款参数表列出了支付签名，注意事项还提及用户态签名。本实现沿用服务端支付签名。请先验证当前授权方式可用，再向正式操作人员授权。若微信要求额外的用户登录态，暂停开放退款，不向操作人员索取会话密钥。
+
+### 订单查询
+
+选择小程序和环境，输入下单用户的 OpenID 和下单时的商户订单号或微信内部单号。微信支付账单中的渠道单号、交易单号不能直接用于该接口。Apple 支付订单请用户从 App Store 申请退款。
+
+![查询虚拟支付订单（模拟数据）](docs/virtual-pay-order.png)
+
+### 发起和复查退款
+
+金额默认等于全部剩余可退金额，可按元改小，最小 0.01 元。超过支付后 180 天平台不退还手续费，超过 365 天不能发起。余额变化后需重新确认。退款仅处理资金，业务权益需另行处理。
+
+![退款确认（模拟数据）](docs/virtual-pay-refund.png)
+
+**请在确认时复制退款单号。** 后台不保存退款记录。微信受理或商户扣款后仍需刷新，直到确认用户收款。提交超时时先用原退款单号核实，避免重复提交。关闭页面后，选择原小程序和环境，填入同一 OpenID，将商户退款单号填在「商户订单号」栏复查。
+
+回退前撤销新增权限，保留在途单号，配套回退主应用和微信模块。代码回退无法撤销微信已受理的退款。
+
+[查询创建的订单](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_query_order.html) · [启动订单退款任务](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_refund_order.html)

@@ -12,11 +12,12 @@ use app\wechat\model\open\OpenAuthorizer;
 use app\wechat\service\open\VirtualPayBatchService;
 use app\wechat\service\open\VirtualPayClient;
 use app\wechat\service\open\VirtualPayConfigService;
+use app\wechat\service\open\VirtualPayOrderService;
 use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
 
-/** 授权小程序虚拟支付，四个操作由 AdminAuth 分别鉴权。 */
+/** 授权小程序虚拟支付，各操作由 AdminAuth 分别鉴权。 */
 class Xpay extends AdminController
 {
     /**
@@ -26,28 +27,101 @@ class Xpay extends AdminController
      */
     public function index(Request $request)
     {
+        return $this->page($request, true);
+    }
+
+    /**
+     * 查询权限可独立进入订单页，无需查看道具。
+     * @param Request $request
+     * @return Json|\think\response\View
+     */
+    public function query(Request $request)
+    {
+        return $request->isGet() ? $this->page($request, false) : $this->orderAction($request, false);
+    }
+
+    /**
+     * 发起资金退款，另由 AdminAuth 校验退款节点。
+     * @param Request $request
+     * @return Json
+     */
+    public function refund(Request $request): Json
+    {
+        if (!AdminUserService::getInstance()->hasPermission('wechat', 'open.xpay', 'query')) {
+            return self::returnErrorJson('缺少订单查询权限', [], 403);
+        }
+        return $this->orderAction($request, true);
+    }
+
+    /**
+     * 核对账号、环境和微信授权，审计只记操作范围。
+     * @param Request $request
+     * @param bool $refund
+     * @return Json
+     */
+    private function orderAction(Request $request, bool $refund): Json
+    {
+        if (!$request->isPost()) {
+            return self::returnErrorJson('请求方式错误');
+        }
+        try {
+            $account = $this->account($request->post('authorizer_appid'));
+            $appid = $account->authorizer_appid;
+            $env = $this->environment($request->post('env'));
+            if (!$this->hasScope($account)) {
+                return self::returnErrorJson('缺少虚拟支付权限集 157');
+            }
+            $service = new VirtualPayOrderService(VirtualPayClient::forAccount($appid, $env));
+            $label = $refund ? '请求退款' : '查询订单';
+            UserOperateLogService::addUserOperateLog([
+                'source_type' => 'wechat_xpay',
+                'content' => "虚拟支付 {$label}，小程序 {$appid}，环境 {$env}",
+            ]);
+            $input = $request->post();
+            $result = $refund ? $service->refundOrder($input) : $service->queryOrder($input);
+            return self::returnSuccessJson($result);
+        } catch (InvalidArgumentException $e) {
+            return self::returnErrorJson($e->getMessage());
+        } catch (Throwable $e) {
+            return self::returnErrorJson('查单失败，请检查授权、网络和配置后重新查询');
+        }
+    }
+
+    /**
+     * 加载页面及当前入口允许访问的数据。
+     * @param Request $request
+     * @param bool $goods
+     * @return Json|\think\response\View
+     */
+    private function page(Request $request, bool $goods)
+    {
         if (!$request->isGet()) {
             return self::returnErrorJson('请求方式错误');
         }
         if (!$request->get('data')) {
-            return view('index');
+            return view('index', ['xpayEntry' => $goods ? 'index' : 'query']);
         }
         try {
             $account = $this->account($request->get('authorizer_appid'));
             $appid = $account->authorizer_appid;
-            $batch = new VirtualPayBatchService($appid, $this->environment($request->get('env')));
-            $id = (int) $request->get('batch_id', 0);
-            return self::returnSuccessJson([
+            $env = $this->environment($request->get('env'));
+            $permissions = ['goods' => $goods];
+            foreach (['upload', 'publish', 'configure', 'query', 'refund'] as $action) {
+                $permissions[$action] = AdminUserService::getInstance()->hasPermission('wechat', 'open.xpay', $action);
+            }
+            $data = [
                 'name' => $account->name,
                 'configured' => VirtualPayConfigService::getConfigStatus($appid),
                 'authorized' => $this->hasScope($account),
-                'permissions' => [
-                    'upload' => AdminUserService::getInstance()->hasPermission('wechat', 'open.xpay', 'upload'),
-                    'publish' => AdminUserService::getInstance()->hasPermission('wechat', 'open.xpay', 'publish'),
-                    'configure' => AdminUserService::getInstance()->hasPermission('wechat', 'open.xpay', 'configure'),
-                ],
-                'detail' => $id ? $batch->detail($id) : null,
-            ] + $batch->history(max(1, (int) $request->get('page', 1))));
+                'permissions' => $permissions,
+            ];
+            if ($goods) {
+                $batch = new VirtualPayBatchService($appid, $env);
+                $id = (int) $request->get('batch_id', 0);
+                $data['detail'] = $id ? $batch->detail($id) : null;
+                $data += $batch->history(max(1, (int) $request->get('page', 1)));
+            }
+            return self::returnSuccessJson($data);
         } catch (InvalidArgumentException $e) {
             return self::returnErrorJson($e->getMessage());
         } catch (Throwable $e) {

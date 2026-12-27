@@ -177,6 +177,20 @@ return [
                         "remark" => "",
                     ],
                     [
+                        "route"  => "wechat/open.xpay/query",
+                        "type"   => 1,
+                        "status" => 0,
+                        "name"   => "虚拟支付 · 订单查询",
+                        "remark" => "",
+                    ],
+                    [
+                        "route"  => "wechat/open.xpay/refund",
+                        "type"   => 1,
+                        "status" => 0,
+                        "name"   => "虚拟支付 · 发起退款",
+                        "remark" => "",
+                    ],
+                    [
                         "route"  => "wechat/open.xpay/upload",
                         "type"   => 1,
                         "status" => 0,
