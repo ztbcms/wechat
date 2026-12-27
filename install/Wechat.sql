@@ -472,7 +472,7 @@ CREATE TABLE IF NOT EXISTS `cms_wechat_open_virtual_pay_config` (
     `id` int unsigned NOT NULL AUTO_INCREMENT,
     `authorizer_appid` varchar(128) NOT NULL,
     `env` tinyint unsigned NOT NULL COMMENT '0 正式，1 沙箱',
-    `key_ciphertext` text NOT NULL COMMENT 'Base64 编码的 nonce 和 AppKey 密文',
+    `app_key` text NOT NULL COMMENT '虚拟支付 AppKey',
     `updated_by` int unsigned NOT NULL,
     `create_time` int unsigned NOT NULL,
     `update_time` int unsigned NOT NULL,
