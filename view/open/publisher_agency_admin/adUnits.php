@@ -86,12 +86,12 @@
 
                 <el-table-column
                         v-if="lists.length > 0 && lists[0]['ad_slot'] === 'SLOT_ID_WEAPP_REWARD_VIDEO'"
-                        label="广告时长"
+                        label="解锁激励时长"
                         min-width="100">
                     <template slot-scope="props">
-                        <p style="font-size: 15px;">{{ props.row.video_duration_min }}-
-                            <template v-if="props.row.video_duration_max == 86400">不限</template>
-                            <template v-else>{{ props.row.video_duration_max }}秒</template>
+                        <p style="font-size: 15px;">
+                            <template v-if="props.row.unlock_reward_duration">{{ props.row.unlock_reward_duration }}秒</template>
+                            <template v-else>-</template>
                             <el-button type="text" @click="handleToRewardAdDuration(props.$index)">设置</el-button>
                         </p>
                     </template>
@@ -124,12 +124,10 @@
     <!-- 设置激励广告时长 S  -->
     <el-dialog title="激励广告设置" :visible.sync="rewardAdDialogVisible">
         <el-form>
-            <el-form-item label="广告展示时长" label-width="120">
-                <el-select v-model="rewardAdDialogForm.video_duration" placeholder="请选择活动区域">
-                    <el-option label="6-15秒" value="6-15"></el-option>
-                    <el-option label="6-30秒" value="6-30"></el-option>
-                    <el-option label="6-60秒" value="6-60"></el-option>
-                    <el-option label="6-不限" value="6-86400"></el-option>
+            <el-form-item label="解锁激励时长" label-width="120px">
+                <el-select v-model="rewardAdDialogForm.unlock_reward_duration" placeholder="请选择解锁激励时长">
+                    <el-option label="15秒" :value="15"></el-option>
+                    <el-option label="30秒" :value="30"></el-option>
                 </el-select>
             </el-form-item>
         </el-form>
@@ -168,7 +166,7 @@
                 // 激励广告设置框 显示状态
                 rewardAdDialogVisible: false,
                 rewardAdDialogForm: {
-                    video_duration: '',
+                    unlock_reward_duration: 30,
                 }
             },
             mounted: function () {
@@ -261,6 +259,10 @@
                         ad_unit_name: item.ad_unit_name,
                         ad_unit_status: parseInt(item.ad_unit_status) === 1 ? 2 : 1,
                     }
+                    if (item.ad_slot === 'SLOT_ID_WEAPP_REWARD_VIDEO') {
+                        const duration = parseInt(item.unlock_reward_duration, 10)
+                        data.unlock_reward_duration = [15, 30].indexOf(duration) !== -1 ? duration : 30
+                    }
                     that.httpPost("/wechat/open.PublisherAgencyAdmin/adUnits", data, function (res) {
                         layer.msg(res.msg)
                         if (res.status) {
@@ -305,13 +307,17 @@
                 handleToRewardAdDuration: function (index) {
                     this.currentSelectIndex = index
                     let item = this.lists[this.currentSelectIndex]
-                    this.rewardAdDialogForm.video_duration = item['video_duration_min'] + '-' + item['video_duration_max'];
+                    let duration = parseInt(item['unlock_reward_duration'], 10)
+                    this.rewardAdDialogForm.unlock_reward_duration = [15, 30].indexOf(duration) !== -1 ? duration : 30
                     this.rewardAdDialogVisible = true
-
                 },
                 handleUpdateRewardAdDuration: function () {
                     let item = this.lists[this.currentSelectIndex]
-                    let duration = this.rewardAdDialogForm.video_duration.split('-')
+                    let duration = parseInt(this.rewardAdDialogForm.unlock_reward_duration, 10)
+                    if ([15, 30].indexOf(duration) === -1) {
+                        layer.msg('请选择解锁激励时长')
+                        return
+                    }
                     let that = this
                     const data = {
                         _action: 'setAdUnit',
@@ -319,8 +325,7 @@
                         ad_unit_id: item.ad_unit_id,
                         ad_unit_name: item.ad_unit_name,
                         ad_unit_status: parseInt(item.ad_unit_status),
-                        video_duration_min: duration[0],
-                        video_duration_max: duration[1],
+                        unlock_reward_duration: duration,
                     }
                     that.httpPost("/wechat/open.PublisherAgencyAdmin/adUnits", data, function (res) {
                         layer.msg(res.msg)

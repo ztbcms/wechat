@@ -174,24 +174,31 @@ class PublisherAgency
         ]);
     }
 
-    // 创建广告单元
-    function agencyCreateAdunit($authorizer_appid, $name, $type, $video_duration_min = 0, $video_duration_max = 0, $tmpl_type = '', $tmpl_id = '')
+    /**
+     * 创建广告单元
+     * @see https://developers.weixin.qq.com/doc/oplatform/openApi/ams/ad-mgnt/api_agencycreateadunit.html
+     * @param string $authorizer_appid 授权小程序 APPID
+     * @param string $name 广告单元名称
+     * @param string $type 广告单元类型
+     * @param int $tmpl_type 模板广告固定模板样式编号
+     * @param string $tmpl_id 模板广告自定义模板 ID
+     * @param int $unlock_reward_duration 激励视频解锁激励时长（15/30）
+     * @return mixed
+     */
+    function agencyCreateAdunit($authorizer_appid, $name, $type, $tmpl_type = 0, $tmpl_id = '', $unlock_reward_duration = 0)
     {
         $data = [
             'name' => $name,
             'type' => $type,
         ];
-        if (!empty($video_duration_min)) {
-            $data['video_duration_min'] = $video_duration_min;
-        }
-        if (!empty($video_duration_max)) {
-            $data['video_duration_max'] = $video_duration_max;
-        }
         if (!empty($tmpl_type)) {
             $data['tmpl_type'] = intval($tmpl_type);
         }
         if (!empty($tmpl_id)) {
             $data['tmpl_id'] = $tmpl_id;
+        }
+        if (!empty($unlock_reward_duration)) {
+            $data['unlock_reward_duration'] = intval($unlock_reward_duration);
         }
         $miniProgramApp = $this->miniProgramApp($authorizer_appid);
         return $miniProgramApp->httpPostJson('/wxa/operationams', $data, [
@@ -201,34 +208,31 @@ class PublisherAgency
 
     /**
      * 更新广告单元
-     * @param $authorizer_appid
-     * @param $name
-     * @param $ad_unit_id
-     * @param $status string 广告单元开关状态：AD_UNIT_STATUS_ON开通，AD_UNIT_STATUS_OFF关闭
-     * @param $video_duration_min
-     * @param $video_duration_max
-     * @param $tmpl_type
-     * @param $tmpl_id
+     * @see https://developers.weixin.qq.com/doc/oplatform/openApi/ams/ad-mgnt/api_agencyupdateadunit.html
+     * @param string $authorizer_appid 授权小程序 APPID
+     * @param string $ad_unit_id 广告单元 ID
+     * @param string $name 广告单元名称
+     * @param string $status 广告单元开关状态：AD_UNIT_STATUS_ON开通，AD_UNIT_STATUS_OFF关闭
+     * @param int $tmpl_type 模板广告固定模板样式编号
+     * @param string $tmpl_id 模板广告自定义模板 ID
+     * @param int $unlock_reward_duration 激励视频解锁激励时长（15/30）
      * @return mixed
      */
-    function agencyUpdateAdunit($authorizer_appid, $ad_unit_id, $name, $status, $video_duration_min = 0, $video_duration_max = 0, $tmpl_type = '', $tmpl_id = '')
+    function agencyUpdateAdunit($authorizer_appid, $ad_unit_id, $name, $status, $tmpl_type = 0, $tmpl_id = '', $unlock_reward_duration = 0)
     {
         $data = [
             'ad_unit_id' => $ad_unit_id,
             'name' => $name,
             'status' => $status,
         ];
-        if (!empty($video_duration_min)) {
-            $data['video_duration_min'] = $video_duration_min;
-        }
-        if (!empty($video_duration_max)) {
-            $data['video_duration_max'] = $video_duration_max;
-        }
         if (!empty($tmpl_type)) {
             $data['tmpl_type'] = intval($tmpl_type);
         }
         if (!empty($tmpl_id)) {
             $data['tmpl_id'] = $tmpl_id;
+        }
+        if (!empty($unlock_reward_duration)) {
+            $data['unlock_reward_duration'] = intval($unlock_reward_duration);
         }
         $miniProgramApp = $this->miniProgramApp($authorizer_appid);
         return $miniProgramApp->httpPostJson('/wxa/operationams', $data, [

@@ -24,13 +24,13 @@
                     </el-input>
                 </el-form-item>
 
-                <el-form-item label="广告时长" v-if="form.ad_slot === 'SLOT_ID_WEAPP_REWARD_VIDEO'">
-                    <el-radio-group v-model="form.video_range">
-                        <template v-for="item in video_range">
+                <el-form-item label="解锁激励时长" v-if="form.ad_slot === 'SLOT_ID_WEAPP_REWARD_VIDEO'">
+                    <el-radio-group v-model="form.unlock_reward_duration">
+                        <template v-for="item in unlock_reward_durations">
                             <el-radio :label="item.value">{{ item.name }}</el-radio>
                         </template>
                     </el-radio-group>
-                    <p style="font-size: 14px;color: gray">视频完播后，用户即可获得奖励并关闭。</p>
+                    <p class="form-tip">视频播放达到指定解锁时长后，用户即可获得奖励并关闭。</p>
                 </el-form-item>
 
                 <template v-if="form.ad_slot === 'SLOT_ID_WEAPP_TEMPLATE'">
@@ -522,7 +522,7 @@
                     authorizer_appid: '',
                     ad_slot: '',
                     name: '',
-                    video_range: '6-15',
+                    unlock_reward_duration: 30,
                     tmpl_mode: 'tmpl_id',
                     tmpl_id: '',
                     tmpl_type: 6
@@ -536,11 +536,9 @@
                     {name: '视频贴片广告', value: 'SLOT_ID_WEAPP_VIDEO_BEGIN'},
                     {name: '模板广告', value: 'SLOT_ID_WEAPP_TEMPLATE'},
                 ],
-                video_range: [
-                    {name: '6-15秒', value: '6-15'},
-                    {name: '6-30秒', value: '6-30'},
-                    {name: '6-60秒', value: '6-60'},
-                    {name: '6-不限', value: '6-86400'},
+                unlock_reward_durations: [
+                    {name: '15秒', value: 15},
+                    {name: '30秒', value: 30},
                 ]
             },
             computed: {
@@ -657,6 +655,7 @@
                     }
                     var adSlot = (this.form.ad_slot || '').trim();
                     var name = (this.form.name || '').trim();
+                    var unlockRewardDuration = parseInt(this.form.unlock_reward_duration, 10) || 0;
                     var tmplMode = this.form.tmpl_mode || 'tmpl_id';
                     var tmplId = (this.form.tmpl_id || '').trim();
                     var tmplType = parseInt(this.form.tmpl_type, 10) || 0;
@@ -669,8 +668,8 @@
                         layer.msg('请输入广告名称');
                         return;
                     }
-                    if (adSlot === 'SLOT_ID_WEAPP_REWARD_VIDEO' && !this.form.video_range) {
-                        layer.msg('请选择广告时长');
+                    if (adSlot === 'SLOT_ID_WEAPP_REWARD_VIDEO' && [15, 30].indexOf(unlockRewardDuration) === -1) {
+                        layer.msg('请选择解锁激励时长');
                         return;
                     }
                     if (adSlot === 'SLOT_ID_WEAPP_TEMPLATE') {
@@ -691,7 +690,7 @@
                         name: name
                     };
                     if (adSlot === 'SLOT_ID_WEAPP_REWARD_VIDEO') {
-                        data.video_range = this.form.video_range;
+                        data.unlock_reward_duration = unlockRewardDuration;
                     }
                     if (adSlot === 'SLOT_ID_WEAPP_TEMPLATE') {
                         data.tmpl_mode = tmplMode;

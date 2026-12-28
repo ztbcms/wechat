@@ -223,13 +223,11 @@ class PublisherAgencyAdmin extends AdminController
             $ad_unit_name = input('post.ad_unit_name');
             $ad_unit_status = input('post.ad_unit_status');
             $status = intval($ad_unit_status) === 1 ? 'AD_UNIT_STATUS_ON' : 'AD_UNIT_STATUS_OFF';
-            $video_duration_min = intval(input('post.video_duration_min'));
-            $video_duration_max = intval(input('post.video_duration_max'));
-            if ($video_duration_min > 0) {
-                $resp = OpenService::getInstnace()->publisherAgency()->agencyUpdateAdunit($authorizer_appid, $ad_unit_id, $ad_unit_name, $status, $video_duration_min, $video_duration_max);
-            } else {
-                $resp = OpenService::getInstnace()->publisherAgency()->agencyUpdateAdunit($authorizer_appid, $ad_unit_id, $ad_unit_name, $status);
+            $unlock_reward_duration = intval(input('post.unlock_reward_duration', 0));
+            if ($unlock_reward_duration > 0 && !in_array($unlock_reward_duration, [15, 30], true)) {
+                return self::returnErrorJson('参数异常：unlock_reward_duration');
             }
+            $resp = OpenService::getInstnace()->publisherAgency()->agencyUpdateAdunit($authorizer_appid, $ad_unit_id, $ad_unit_name, $status, 0, '', $unlock_reward_duration);
             if (!RequestUtils::isRquestSuccessed($resp)) {
                 return self::createReturn(false, $resp, RequestUtils::buildErrorMsg($resp));
             }
@@ -366,12 +364,11 @@ class PublisherAgencyAdmin extends AdminController
             $authorizer_appid = trim((string)input('post.authorizer_appid', ''));
             $name = trim((string)input('post.name', ''));
             $ad_slot = trim((string)input('post.ad_slot', ''));
-            $video_range = trim((string)input('post.video_range', ''));
+            $unlock_reward_duration_input = intval(input('post.unlock_reward_duration', 0));
             $tmpl_mode = trim((string)input('post.tmpl_mode', ''));
             $tmpl_id = trim((string)input('post.tmpl_id', ''));
             $tmpl_type_input = intval(input('post.tmpl_type', 0));
-            $video_duration_min = 0;
-            $video_duration_max = 0;
+            $unlock_reward_duration = 0;
             $tmpl_type = 0;
 
             if (empty($authorizer_appid) || empty($name) || empty($ad_slot)) {
@@ -380,9 +377,10 @@ class PublisherAgencyAdmin extends AdminController
 
             // 激励视频广告
             if ($ad_slot === 'SLOT_ID_WEAPP_REWARD_VIDEO') {
-                if (empty($video_range)) return self::returnErrorJson('参数异常');
-                $video_duration_min = intval(explode('-', $video_range)[0]);
-                $video_duration_max = intval(explode('-', $video_range)[1]);
+                if (!in_array($unlock_reward_duration_input, [15, 30], true)) {
+                    return self::returnErrorJson('参数异常：unlock_reward_duration');
+                }
+                $unlock_reward_duration = $unlock_reward_duration_input;
             }
 
             // 模板广告：tmpl_id 与 tmpl_type 严格二选一
@@ -409,7 +407,7 @@ class PublisherAgencyAdmin extends AdminController
                 $tmpl_id = '';
                 $tmpl_type = 0;
             }
-            $resp = OpenService::getInstnace()->publisherAgency()->agencyCreateAdunit($authorizer_appid, $name, $ad_slot, $video_duration_min, $video_duration_max, $tmpl_type, $tmpl_id);
+            $resp = OpenService::getInstnace()->publisherAgency()->agencyCreateAdunit($authorizer_appid, $name, $ad_slot, $tmpl_type, $tmpl_id, $unlock_reward_duration);
             if (!RequestUtils::isRquestSuccessed($resp)) {
                 return self::createReturn(false, $resp, RequestUtils::buildErrorMsg($resp));
             }
