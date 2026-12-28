@@ -216,6 +216,73 @@ class PublisherAgencyAdmin extends AdminController
             }
             return self::createReturn(true, $resp);
         }
+        // 获取封面广告位场景设置
+        if ($action == 'getCoverAdposScene') {
+            $authorizer_appid = trim((string)input('authorizer_appid', ''));
+            if (empty($authorizer_appid)) {
+                return self::createReturn(false, null, '参数异常：authorizer_appid');
+            }
+            $resp = OpenService::getInstnace()->publisherAgency()->getCoverAdposScene($authorizer_appid);
+            if (!RequestUtils::isRquestSuccessed($resp)) {
+                return self::createReturn(false, $resp, RequestUtils::buildErrorMsg($resp));
+            }
+            $sceneListStr = trim((string)($resp['scene_list'] ?? ''));
+            $scenes = [];
+            if ($sceneListStr !== '') {
+                foreach (explode(',', $sceneListStr) as $item) {
+                    $sceneId = trim($item);
+                    if ($sceneId !== '' && !in_array($sceneId, $scenes, true)) {
+                        $scenes[] = $sceneId;
+                    }
+                }
+            }
+            return self::createReturn(true, [
+                'scene_list' => implode(',', $scenes),
+                'scenes' => $scenes,
+            ]);
+        }
+        // 设置封面广告位场景值
+        if ($action == 'setCoverAdposScene') {
+            $authorizer_appid = trim((string)input('post.authorizer_appid', ''));
+            $rawSceneList = trim((string)input('post.cover_scene_list', ''));
+            if (empty($authorizer_appid)) {
+                return self::createReturn(false, null, '参数异常：authorizer_appid');
+            }
+            $scenes = [];
+            if ($rawSceneList !== '') {
+                foreach (explode(',', $rawSceneList) as $item) {
+                    $sceneId = trim($item);
+                    if ($sceneId === '') {
+                        continue;
+                    }
+                    if (!preg_match('/^\d+$/', $sceneId)) {
+                        return self::createReturn(false, null, '参数异常：包含非法场景值 ' . $sceneId);
+                    }
+                    if (!in_array($sceneId, $scenes, true)) {
+                        $scenes[] = $sceneId;
+                    }
+                }
+            }
+            if (empty($scenes)) {
+                return self::createReturn(false, null, '请至少选择 1 个封面广告场景值');
+            }
+            $normalizedSceneList = implode(',', $scenes);
+            $resp = OpenService::getInstnace()->publisherAgency()->setCoverAdposScene($authorizer_appid, $normalizedSceneList);
+            if (!RequestUtils::isRquestSuccessed($resp)) {
+                $retCode = isset($resp['ret']) ? intval($resp['ret']) : null;
+                if ($retCode === 1808) {
+                    return self::createReturn(false, $resp, '[ErrorCode:1808]: 封面广告已关闭，请先开启封面广告后再设置场景值');
+                }
+                if ($retCode === 2068) {
+                    return self::createReturn(false, $resp, '[ErrorCode:2068]: 新开通流量主，请一小时后重试');
+                }
+                return self::createReturn(false, $resp, RequestUtils::buildErrorMsg($resp));
+            }
+            return self::createReturn(true, [
+                'scene_list' => $normalizedSceneList,
+                'scenes' => $scenes,
+            ], '操作成功');
+        }
         // 更新广告位
         if ($action == 'setAdUnit') {
             $authorizer_appid = input('post.authorizer_appid');

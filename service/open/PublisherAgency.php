@@ -175,6 +175,40 @@ class PublisherAgency
     }
 
     /**
+     * 获取封面广告位场景设置
+     * @see https://developers.weixin.qq.com/doc/oplatform/openApi/ams/ad-mgnt/api_getcoveradposscene.html
+     * @param string $authorizer_appid 授权小程序 APPID
+     * @return mixed
+     */
+    function getCoverAdposScene($authorizer_appid)
+    {
+        $miniProgramApp = $this->miniProgramApp($authorizer_appid);
+        return $miniProgramApp->httpPostJson('/wxa/operationams', [], [
+            'action' => 'agency_get_cover_adpos_scene'
+        ]);
+    }
+
+    /**
+     * 设置封面广告位场景值
+     * @see https://developers.weixin.qq.com/doc/oplatform/openApi/ams/ad-mgnt/api_setcoveradposscene.html
+     * @param string $authorizer_appid 授权小程序 APPID
+     * @param string|array $cover_scene_list 封面广告场景值（逗号分隔字符串或数组）
+     * @return mixed
+     */
+    function setCoverAdposScene($authorizer_appid, $cover_scene_list)
+    {
+        if (is_array($cover_scene_list)) {
+            $cover_scene_list = implode(',', $cover_scene_list);
+        }
+        $miniProgramApp = $this->miniProgramApp($authorizer_appid);
+        return $miniProgramApp->httpPostJson('/wxa/operationams', [
+            'cover_scene_list' => trim((string)$cover_scene_list),
+        ], [
+            'action' => 'agency_set_cover_adpos_scene'
+        ]);
+    }
+
+    /**
      * 创建广告单元
      * @see https://developers.weixin.qq.com/doc/oplatform/openApi/ams/ad-mgnt/api_agencycreateadunit.html
      * @param string $authorizer_appid 授权小程序 APPID
