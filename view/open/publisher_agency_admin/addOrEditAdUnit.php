@@ -10,7 +10,7 @@
                 </el-form-item>
 
                 <el-form-item label="广告类型">
-                    <el-select v-model="form.ad_slot" placeholder="请选择">
+                    <el-select v-model="form.ad_slot" placeholder="请选择" @change="handleAdSlotChange">
                         <el-option
                                 v-for="item in ad_slot_types"
                                 :key="item.value"
@@ -34,9 +34,31 @@
                 </el-form-item>
 
                 <el-form-item label="模板ID" v-if="form.ad_slot === 'SLOT_ID_WEAPP_TEMPLATE'">
-                    <el-input v-model="form.tmpl_id" placeholder="">
-                    </el-input>
-                    <p style="font-size: 14px;color: gray">自定义创建模板，填入变现专区-原生模板管理自定义创建的模板ID。操作指引见：<a href="https://docs.qq.com/doc/DVlVCTmdKUFllcnpa">原生模板编辑能力指引</a></p>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <el-select
+                                v-model="form.tmpl_id"
+                                filterable
+                                clearable
+                                allow-create
+                                default-first-option
+                                :loading="tmplLoading"
+                                placeholder="请选择自定义模板（支持搜索或手动输入）"
+                                style="flex: 1;">
+                            <el-option
+                                    v-for="item in tmplList"
+                                    :key="item.tmpl_id"
+                                    :label="formatTmplLabel(item)"
+                                    :value="item.tmpl_id">
+                                <span>{{ item.ad_unit_name || '未命名模板' }}</span>
+                                <span style="float: right; color: #8492a6; font-size: 12px; margin-left: 12px;">{{ item.tmpl_id }}</span>
+                            </el-option>
+                        </el-select>
+                        <el-button
+                                size="small"
+                                :loading="tmplLoading"
+                                @click="loadTmplList(true)">刷新</el-button>
+                    </div>
+                    <p style="font-size: 14px;color: gray">自定义创建模板，可从服务商「变现专区-原生模板管理」中拉取选择。操作指引见：<a href="https://docs.qq.com/doc/DVlVCTmdKUFllcnpa" target="_blank">原生模板编辑能力指引</a></p>
                 </el-form-item>
 
                 <!--操作区域-->
@@ -67,6 +89,9 @@
             el: "#app",
             data: {
                 submitting: false,
+                tmplLoading: false,
+                tmplLoaded: false,
+                tmplList: [],
                 form: {
                     authorizer_appid: '',
                     ad_slot: '',
@@ -94,6 +119,56 @@
                 this.form.authorizer_appid = this.getUrlQuery('authorizer_appid');
             },
             methods: {
+                formatTmplLabel: function (item) {
+                    if (item.ad_unit_name) {
+                        return item.ad_unit_name + ' (' + item.tmpl_id + ')';
+                    }
+                    return item.tmpl_id;
+                },
+                handleAdSlotChange: function (val) {
+                    if (val === 'SLOT_ID_WEAPP_TEMPLATE' && !this.tmplLoaded) {
+                        this.loadTmplList(false);
+                    }
+                },
+                loadTmplList: function (force) {
+                    if (this.tmplLoading) {
+                        return;
+                    }
+                    if (!force && this.tmplLoaded) {
+                        return;
+                    }
+                    if (!this.form.authorizer_appid) {
+                        layer.msg('缺少 authorizer_appid');
+                        return;
+                    }
+                    var that = this;
+                    this.tmplLoading = true;
+                    $.ajax({
+                        url: "/wechat/open.PublisherAgencyAdmin/addOrEditAdUnit",
+                        type: 'GET',
+                        data: {
+                            _action: 'getTmplList',
+                            authorizer_appid: this.form.authorizer_appid
+                        },
+                        dataType: 'json',
+                        success: function (res) {
+                            that.tmplLoading = false;
+                            if (res && res.status) {
+                                that.tmplList = (res.data && Array.isArray(res.data.list)) ? res.data.list : [];
+                                that.tmplLoaded = true;
+                                if (that.tmplList.length === 0) {
+                                    layer.msg('未查询到服务商自定义模板');
+                                }
+                            } else {
+                                layer.msg((res && res.msg) ? res.msg : '获取模板列表失败');
+                            }
+                        },
+                        error: function () {
+                            that.tmplLoading = false;
+                            layer.msg('获取模板列表失败，请稍后重试');
+                        }
+                    });
+                },
                 handleSubmit: function () {
                     if (this.submitting) {
                         return;
@@ -115,7 +190,7 @@
                         return;
                     }
                     if (adSlot === 'SLOT_ID_WEAPP_TEMPLATE' && !tmplId) {
-                        layer.msg('请输入模板ID');
+                        layer.msg('请选择模板ID');
                         return;
                     }
 

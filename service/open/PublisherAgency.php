@@ -119,6 +119,36 @@ class PublisherAgency
         ]);
     }
 
+    /**
+     * 获取原生模板广告自定义模板列表及绑定情况
+     * @see https://developers.weixin.qq.com/doc/oplatform/openApi/ams/ad-mgnt/api_getagencytmplidlist.html
+     * @param string $authorizer_appid 授权小程序 APPID
+     * @param int $page 返回第几页数据
+     * @param int $page_size 当页返回数据条数
+     * @param string $ad_slot 广告位类型名称
+     * @param string $tmpl_id 模板广告单元 ID（选填）
+     * @param int $is_return_tmpl_bind_list 是否返回该模板广告单元 ID 绑定的商户广告单元信息（0否，1是）
+     * @return mixed
+     */
+    function getAgencyTmplIdList($authorizer_appid, $page = 1, $page_size = 20, $ad_slot = 'SLOT_ID_WEAPP_TEMPLATE', $tmpl_id = '', $is_return_tmpl_bind_list = 0)
+    {
+        $miniProgramApp = $this->miniProgramApp($authorizer_appid);
+        $data = [
+            'page' => intval($page),
+            'page_size' => intval($page_size),
+            'ad_slot' => !empty($ad_slot) ? $ad_slot : 'SLOT_ID_WEAPP_TEMPLATE',
+        ];
+        if (!empty($tmpl_id)) {
+            $data['tmpl_id'] = $tmpl_id;
+        }
+        if (!empty($is_return_tmpl_bind_list)) {
+            $data['is_return_tmpl_bind_list'] = intval($is_return_tmpl_bind_list);
+        }
+        return $miniProgramApp->httpPostJson('/wxa/operationams', $data, [
+            'action' => 'get_agency_ad_unit_list'
+        ]);
+    }
+
     // 获取封面广告位状态
     function getCoverAdposStatus($authorizer_appid)
     {

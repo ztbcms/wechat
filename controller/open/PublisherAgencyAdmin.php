@@ -311,7 +311,57 @@ class PublisherAgencyAdmin extends AdminController
     function addOrEditAdUnit()
     {
         $action = input('_action');
-        // 拉取广告数据
+        // 获取服务商原生模板广告自定义模板列表
+        if ($action == 'getTmplList') {
+            $authorizer_appid = trim((string)input('authorizer_appid', ''));
+            if (empty($authorizer_appid)) {
+                return self::createReturn(false, null, '参数异常：authorizer_appid');
+            }
+            $publisherAgency = OpenService::getInstnace()->publisherAgency();
+            $page = 1;
+            $pageSize = 50;
+            $maxPages = 10;
+            $list = [];
+            $seen = [];
+            $totalNum = 0;
+
+            while ($page <= $maxPages) {
+                $resp = $publisherAgency->getAgencyTmplIdList($authorizer_appid, $page, $pageSize, 'SLOT_ID_WEAPP_TEMPLATE');
+                if (!RequestUtils::isRquestSuccessed($resp)) {
+                    return self::createReturn(false, $resp, RequestUtils::buildErrorMsg($resp));
+                }
+                $totalNum = intval($resp['total_num'] ?? 0);
+                $items = $resp['ad_unit_list'] ?? [];
+                if (!is_array($items) || empty($items)) {
+                    break;
+                }
+                foreach ($items as $item) {
+                    if (!is_array($item)) {
+                        continue;
+                    }
+                    $tmplId = trim((string)($item['tmpl_id'] ?? ''));
+                    if ($tmplId === '' || isset($seen[$tmplId])) {
+                        continue;
+                    }
+                    $seen[$tmplId] = true;
+                    $list[] = [
+                        'tmpl_id' => $tmplId,
+                        'ad_unit_name' => trim((string)($item['ad_unit_name'] ?? '')),
+                        'ad_slot' => (string)($item['ad_slot'] ?? ($item['slot_id'] ?? 'SLOT_ID_WEAPP_TEMPLATE')),
+                    ];
+                }
+                if (count($items) < $pageSize || ($totalNum > 0 && count($list) >= $totalNum)) {
+                    break;
+                }
+                $page++;
+            }
+
+            return self::createReturn(true, [
+                'list' => $list,
+                'total_num' => $totalNum > 0 ? $totalNum : count($list),
+            ]);
+        }
+        // 提交创建广告位
         if ($action == 'submit') {
             $authorizer_appid = input('post.authorizer_appid');
             $name = input('post.name');
