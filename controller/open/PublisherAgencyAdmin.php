@@ -363,25 +363,51 @@ class PublisherAgencyAdmin extends AdminController
         }
         // 提交创建广告位
         if ($action == 'submit') {
-            $authorizer_appid = input('post.authorizer_appid');
-            $name = input('post.name');
-            $ad_slot = input('post.ad_slot');
-            $video_range = input('post.video_range');
-            $tmpl_id = input('post.tmpl_id');
+            $authorizer_appid = trim((string)input('post.authorizer_appid', ''));
+            $name = trim((string)input('post.name', ''));
+            $ad_slot = trim((string)input('post.ad_slot', ''));
+            $video_range = trim((string)input('post.video_range', ''));
+            $tmpl_mode = trim((string)input('post.tmpl_mode', ''));
+            $tmpl_id = trim((string)input('post.tmpl_id', ''));
+            $tmpl_type_input = intval(input('post.tmpl_type', 0));
             $video_duration_min = 0;
             $video_duration_max = 0;
-            $tmpl_type = '';
-            // 激励视频广告
+            $tmpl_type = 0;
 
+            if (empty($authorizer_appid) || empty($name) || empty($ad_slot)) {
+                return self::returnErrorJson('参数异常');
+            }
+
+            // 激励视频广告
             if ($ad_slot === 'SLOT_ID_WEAPP_REWARD_VIDEO') {
                 if (empty($video_range)) return self::returnErrorJson('参数异常');
                 $video_duration_min = intval(explode('-', $video_range)[0]);
                 $video_duration_max = intval(explode('-', $video_range)[1]);
             }
 
-            // 模板广告
+            // 模板广告：tmpl_id 与 tmpl_type 严格二选一
             if ($ad_slot === 'SLOT_ID_WEAPP_TEMPLATE') {
-                if (empty($tmpl_id)) return self::returnErrorJson('参数异常');
+                if ($tmpl_mode === '') {
+                    $tmpl_mode = ($tmpl_type_input > 0 && $tmpl_id === '') ? 'tmpl_type' : 'tmpl_id';
+                }
+                if ($tmpl_mode === 'tmpl_type') {
+                    $allowed_tmpl_types = [6, 7, 12, 13, 2, 3, 4, 11, 9, 10, 20, 100001, 100003];
+                    if (!in_array($tmpl_type_input, $allowed_tmpl_types, true)) {
+                        return self::returnErrorJson('参数异常：tmpl_type');
+                    }
+                    $tmpl_type = $tmpl_type_input;
+                    $tmpl_id = '';
+                } elseif ($tmpl_mode === 'tmpl_id') {
+                    if (empty($tmpl_id)) {
+                        return self::returnErrorJson('参数异常：tmpl_id');
+                    }
+                    $tmpl_type = 0;
+                } else {
+                    return self::returnErrorJson('参数异常：tmpl_mode');
+                }
+            } else {
+                $tmpl_id = '';
+                $tmpl_type = 0;
             }
             $resp = OpenService::getInstnace()->publisherAgency()->agencyCreateAdunit($authorizer_appid, $name, $ad_slot, $video_duration_min, $video_duration_max, $tmpl_type, $tmpl_id);
             if (!RequestUtils::isRquestSuccessed($resp)) {

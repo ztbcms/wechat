@@ -188,7 +188,7 @@ class PublisherAgency
             $data['video_duration_max'] = $video_duration_max;
         }
         if (!empty($tmpl_type)) {
-            $data['tmpl_type'] = $tmpl_type;
+            $data['tmpl_type'] = intval($tmpl_type);
         }
         if (!empty($tmpl_id)) {
             $data['tmpl_id'] = $tmpl_id;
@@ -225,7 +225,7 @@ class PublisherAgency
             $data['video_duration_max'] = $video_duration_max;
         }
         if (!empty($tmpl_type)) {
-            $data['tmpl_type'] = $tmpl_type;
+            $data['tmpl_type'] = intval($tmpl_type);
         }
         if (!empty($tmpl_id)) {
             $data['tmpl_id'] = $tmpl_id;
