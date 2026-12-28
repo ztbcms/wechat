@@ -277,7 +277,7 @@
                         content: "{:api_url('/wechat/open.PublisherAgencyAdmin/addOrEditAdUnit')}" + '?authorizer_appid=' + this.searchForm['authorizer_appid'],
                         area: ['70%', '80%'],
                         end: function () {
-                            that.getData()
+                            that.fetchData()
                         },
                     })
                 },

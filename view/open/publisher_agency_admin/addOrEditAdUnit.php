@@ -41,7 +41,14 @@
 
                 <!--操作区域-->
                 <el-form-item label="" style="margin-top: 10px;padding-top: 10px;">
-                    <el-button type="primary" size="mini" @click="handleSubmit">确认</el-button>
+                    <el-button
+                            type="primary"
+                            size="mini"
+                            :loading="submitting"
+                            :disabled="submitting"
+                            @click="handleSubmit">
+                        {{ submitting ? '提交中...' : '确认' }}
+                    </el-button>
                 </el-form-item>
             </el-form>
         </el-card>
@@ -59,9 +66,11 @@
         new Vue({
             el: "#app",
             data: {
+                submitting: false,
                 form: {
                     authorizer_appid: '',
                     ad_slot: '',
+                    name: '',
                     video_range: '6-15',
                     tmpl_id: ''
                 },
@@ -86,11 +95,74 @@
             },
             methods: {
                 handleSubmit: function () {
-                    const data = this.form
-                    data['_action'] = 'submit'
-                    this.httpPost("/wechat/open.PublisherAgencyAdmin/addOrEditAdUnit", data, function (res) {
-                        layer.msg(res.msg)
-                    })
+                    if (this.submitting) {
+                        return;
+                    }
+                    var adSlot = (this.form.ad_slot || '').trim();
+                    var name = (this.form.name || '').trim();
+                    var tmplId = (this.form.tmpl_id || '').trim();
+
+                    if (!adSlot) {
+                        layer.msg('请选择广告类型');
+                        return;
+                    }
+                    if (!name) {
+                        layer.msg('请输入广告名称');
+                        return;
+                    }
+                    if (adSlot === 'SLOT_ID_WEAPP_REWARD_VIDEO' && !this.form.video_range) {
+                        layer.msg('请选择广告时长');
+                        return;
+                    }
+                    if (adSlot === 'SLOT_ID_WEAPP_TEMPLATE' && !tmplId) {
+                        layer.msg('请输入模板ID');
+                        return;
+                    }
+
+                    var data = {
+                        _action: 'submit',
+                        authorizer_appid: this.form.authorizer_appid,
+                        ad_slot: adSlot,
+                        name: name
+                    };
+                    if (adSlot === 'SLOT_ID_WEAPP_REWARD_VIDEO') {
+                        data.video_range = this.form.video_range;
+                    }
+                    if (adSlot === 'SLOT_ID_WEAPP_TEMPLATE') {
+                        data.tmpl_id = tmplId;
+                    }
+
+                    var that = this;
+                    this.submitting = true;
+                    $.ajax({
+                        url: "/wechat/open.PublisherAgencyAdmin/addOrEditAdUnit",
+                        type: 'POST',
+                        data: data,
+                        dataType: 'json',
+                        success: function (res) {
+                            if (res && res.status) {
+                                layer.msg(res.msg || '操作成功', {time: 800}, function () {
+                                    if (window.parent && window.parent !== window && window.parent.layer) {
+                                        var index = window.parent.layer.getFrameIndex(window.name);
+                                        if (index !== undefined) {
+                                            window.parent.layer.close(index);
+                                        } else {
+                                            window.parent.layer.closeAll('iframe');
+                                        }
+                                    } else {
+                                        that.submitting = false;
+                                    }
+                                });
+                            } else {
+                                that.submitting = false;
+                                layer.msg((res && res.msg) ? res.msg : '操作失败');
+                            }
+                        },
+                        error: function () {
+                            that.submitting = false;
+                            layer.msg('请求失败，请稍后重试');
+                        }
+                    });
                 },
 
             }
