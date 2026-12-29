@@ -9,7 +9,7 @@
                     <span>{{ form.authorizer_appid }}</span>
                 </el-form-item>
                 <el-form-item label="代码模板" required>
-                    <el-select v-model="form.template_id" placeholder="请选择代码模板" @change="onTemplateChange">
+                    <el-select v-model="form.template_id" filterable placeholder="选择或输入版本号筛选" @change="onTemplateChange">
                         <el-option
                                 v-for="item in templateList"
                                 :key="item.template_id"
