@@ -148,6 +148,9 @@
                                 :disabled="props.row.authorization_status != 1">
                             半屏小程序
                         </el-button>
+                        <el-button v-if="canLiveXpay" type="text" size="mini"
+                                   :disabled="props.row.authorization_status != 1"
+                                   @click="handleVirtualPayment(props.row, true)">虚拟支付设置</el-button>
                         <el-button v-if="canViewXpay || canQueryXpay" type="text" size="mini"
                                    :disabled="props.row.authorization_status != 1"
                                    @click="handleVirtualPayment(props.row)">虚拟支付</el-button>
@@ -180,7 +183,7 @@
                     name: '',
                     account_type: '1',
                 },
-                canViewXpay: false, canQueryXpay: false,
+                canLiveXpay: false, canViewXpay: false, canQueryXpay: false,
                 lists: [],
                 totalCount: 0,
                 pageSize: 10,
@@ -207,6 +210,7 @@
                         account_type: this.searchForm.account_type,
                     }
                     this.httpGet("/wechat/open.AuthorizerAdmin/list", data, function (res) {
+                        that.canLiveXpay = res.data.can_live_xpay
                         that.canQueryXpay = res.data.can_query_xpay
                         that.canViewXpay = res.data.can_view_xpay
                         that.lists = res.data.items
@@ -304,10 +308,10 @@
                     let url = "{:api_url('/wechat/open.MiniProgramAdmin/privacySetting')}" + '?authorizer_appid=' + item['authorizer_appid']
                     this.openNewIframeByUrl(title, url)
                 },
-                handleVirtualPayment: function (item) {
-                    const entry = this.canViewXpay ? "{:api_url('/wechat/open.xpay/index')}" : "{:api_url('/wechat/open.xpay/query')}"
+                handleVirtualPayment: function (item, live = false) {
+                    const entry = live ? "{:api_url('/wechat/open.xpay/live')}" : this.canViewXpay ? "{:api_url('/wechat/open.xpay/index')}" : "{:api_url('/wechat/open.xpay/query')}"
                     const url = entry + '?authorizer_appid=' + encodeURIComponent(item.authorizer_appid)
-                    this.openNewIframeByUrl(item.name + '_虚拟支付', url)
+                    this.openNewIframeByUrl(item.name + (live ? '_虚拟支付设置' : '_虚拟支付'), url)
                 },
                 // 半屏小程序管理
                 handleMiniProgramEmbedded: function (item) {

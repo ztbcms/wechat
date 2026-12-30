@@ -228,3 +228,14 @@ php think wechat:start-push-ticket
 回退前撤销新增权限，保留在途单号，配套回退主应用和微信模块。代码回退无法撤销微信已受理的退款。
 
 [查询创建的订单](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_query_order.html) · [启动订单退款任务](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/api_refund_order.html)
+
+## 虚拟支付设置（实时接口）
+
+从「授权账号」中选择已授权小程序，打开「虚拟支付设置」。页面按订单、道具、代币、订阅、账单、商户、广告金和投诉分组，可搜索中文名称或接口名。字段及签名以[微信接口目录](https://developers.weixin.qq.com/miniprogram/dev/server/API/VirtualPayment/)和[签名说明](https://developers.weixin.qq.com/miniprogram/dev/platform-capabilities/business-capabilities/virtual-payment.html)为准。
+
+- 新权限节点为 `wechat/open.xpay/live`，包含提现、扣款、充值等操作，仅授予具备相应资金操作权限的管理员。存量站点按原有菜单同步流程加入该节点。原有查单、退款、查看任务、上传和发布的独立权限仍需分别授予。
+- 仅使用现有后台身份、权限与小程序授权信息，无需虚拟支付业务表、迁移或队列。上线时同步主项目的 `OperationlogModel` 变更，确保请求和响应不写入后台操作日志。旧「虚拟支付」入口仍使用原有配置和批次记录。
+- 请通过 HTTPS 操作。按提示输入当前环境 AppKey，涉及用户态签名时需对应用户的 session_key。商家解约不支持代调用，需输入目标小程序的自有 access_token，操作前核对令牌所属账号。切换环境或刷新页面会清空输入。
+- 默认沙箱。部分接口的环境只参与验签，仍会返回正式数据。涉及正式数据的写操作需切换正式环境。提现必须明确输入金额，避免空值触发全额提现。退款金额使用元，剩余可退金额使用分。
+- 微信异步任务受理后手动查询结果。离开页面前请自行保留需要复查的单号或任务 ID。超时后先核实状态，避免重复扣款。
+- 在 `tp6/` 执行 `php tests/wechat_virtual_pay_live_test.php` 可离线检查全部实时请求。

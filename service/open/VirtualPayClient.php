@@ -14,7 +14,7 @@ use Throwable;
 /** 微信虚拟支付签名接口。 */
 class VirtualPayClient
 {
-    /** @var object EasyWeChat 授权小程序客户端 */
+    /** @var object EasyWeChat 授权客户端，商家解约时使用 Guzzle */
     private $app;
 
     /** @var string 当前环境的虚拟支付 AppKey */
@@ -27,12 +27,13 @@ class VirtualPayClient
      * 使用现有第三方平台的授权凭证。
      * @param string $appid
      * @param int $env
+     * @param string|null $temporaryKey 实时页传入临时密钥，跳过配置表
      * @return self
      * @throws RuntimeException
      */
-    public static function forAccount(string $appid, int $env): self
+    public static function forAccount(string $appid, int $env, ?string $temporaryKey = null): self
     {
-        $key = VirtualPayConfigService::getSigningKey($appid, $env);
+        $key = $temporaryKey ?? VirtualPayConfigService::getSigningKey($appid, $env);
         $app = OpenService::getInstnace()->miniProgramAgency($appid)->getApp();
         $app->config->set('http.log_template', 'Virtual payment {method} {code}');
         return new self($app, $key, $env);
@@ -60,18 +61,79 @@ class VirtualPayClient
      */
     private function requestSigned(string $path, array $data = []): array
     {
-        $body = json_encode(['env' => $this->env] + $data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        return $this->send($path, ['env' => $this->env] + $data, 'pay');
+    }
+
+    /**
+     * 按接口定义构造实时请求，不允许自定义路径或覆盖环境。
+     * @param string $operation
+     * @param array $input
+     * @param string $sessionKey
+     * @param string $token
+     * @return array
+     * @throws InvalidArgumentException
+     * @throws RuntimeException
+     */
+    public function live(string $operation, array $input, string $sessionKey = '', string $token = ''): array
+    {
+        $api = VirtualPayLiveService::definition($operation);
+        $data = VirtualPayLiveService::payload($operation, $input, $this->env);
+        if ($api['sign'] !== 'token' && $this->key === '') {
+            throw new InvalidArgumentException('请输入当前环境的 AppKey');
+        }
+        if ($api['sign'] === 'session' && $sessionKey === '') {
+            throw new InvalidArgumentException('请输入当前用户的 session_key');
+        }
+        if ($operation === 'cancel_subscribe_contract' && $token === '') {
+            throw new InvalidArgumentException('解约需小程序自有 access_token');
+        }
+        if ($operation === 'refund_order') {
+            return (new VirtualPayOrderService($this))->refundOrder($data);
+        }
+        if ($operation === 'query_order') {
+            return $this->queryOrder($data);
+        }
+        return $this->send('/xpay/' . $operation, $data, $api['sign'], $sessionKey, $token);
+    }
+
+    /**
+     * 对最终发送的字节签名。商家解约只能用小程序自有令牌。
+     * @param string $path
+     * @param array $data
+     * @param string $sign
+     * @param string $sessionKey
+     * @param string $token
+     * @return array
+     * @throws RuntimeException
+     */
+    private function send(string $path, array $data, string $sign, string $sessionKey = '', string $token = ''): array
+    {
+        $body = json_encode((object) $data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if ($body === false) {
             throw new RuntimeException('请求数据编码失败');
         }
-        $signature = hash_hmac('sha256', $path . '&' . $body, $this->key);
+        $query = [];
+        if ($sign !== 'token') {
+            $query['pay_sig'] = hash_hmac('sha256', $path . '&' . $body, $this->key);
+        }
+        if ($sign === 'session') {
+            $query['signature'] = hash_hmac('sha256', $body, $sessionKey);
+        }
+        $options = [
+            'query' => $query,
+            'headers' => ['Content-Type' => 'application/json'],
+            'body' => $body,
+            'timeout' => 10,
+            'allow_redirects' => false,
+        ];
         try {
-            $response = $this->app->request($path, 'POST', [
-                'query' => ['pay_sig' => $signature],
-                'headers' => ['Content-Type' => 'application/json'],
-                'body' => $body,
-                'timeout' => 10,
-            ]);
+            if ($path === '/xpay/cancel_subscribe_contract') {
+                $options['query']['access_token'] = $token;
+                $result = $this->app->request('POST', 'https://api.weixin.qq.com' . $path, $options);
+                $response = json_decode((string) $result->getBody(), true);
+            } else {
+                $response = $this->app->request($path, 'POST', $options);
+            }
         } catch (Throwable $e) {
             // SDK 获取或刷新凭证时可能返回业务错误，也可能在令牌接口上超时。
             $tokenRequest = ($e instanceof ConnectException || $e instanceof RequestException)
