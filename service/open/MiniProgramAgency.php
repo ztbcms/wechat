@@ -267,6 +267,84 @@ class MiniProgramAgency
     // 小程序类目管理 S
 
     /**
+     * 查询已设置类目、审核结果和额度。
+     * @return array
+     */
+    public function getSettingCategories()
+    {
+        return $this->miniProgramApp->httpGet('cgi-bin/wxopen/getcategory');
+    }
+
+    /**
+     * 查询当前授权小程序的可选类目。
+     * @return array
+     */
+    public function getAllCategories()
+    {
+        return $this->miniProgramApp->httpGet('cgi-bin/wxopen/getallcategories');
+    }
+
+    /**
+     * 按主体查询参考类目。
+     * @param int $type
+     * @return array
+     */
+    public function getAllCategoriesByType(int $type)
+    {
+        return $this->miniProgramApp->httpPostJson('cgi-bin/wxopen/getcategoriesbytype', ['verify_type' => $type]);
+    }
+
+    /**
+     * 单次添加一个类目。
+     * @param array $category
+     * @return array
+     */
+    public function addCategory(array $category)
+    {
+        return $this->miniProgramApp->httpPostJson('cgi-bin/wxopen/addcategory', ['categories' => [$category]]);
+    }
+
+    /**
+     * 补交原类目的资质。
+     * @param array $category
+     * @return array
+     */
+    public function modifyCategory(array $category)
+    {
+        return $this->miniProgramApp->httpPostJson('cgi-bin/wxopen/modifycategory', $category);
+    }
+
+    /**
+     * 删除已设置的类目。
+     * @param int $first
+     * @param int $second
+     * @return array
+     */
+    public function deleteCategory(int $first, int $second)
+    {
+        return $this->miniProgramApp->httpPostJson('cgi-bin/wxopen/deletecategory', compact('first', 'second'));
+    }
+
+    /**
+     * 上传类目资质到当前小程序的微信临时素材库。
+     * @param string $path
+     * @param string $extension
+     * @return array
+     * @throws InvalidArgumentException
+     */
+    public function uploadCategoryImage(string $path, string $extension)
+    {
+        return $this->uploadAuditMedia(
+            'cgi-bin/media/upload',
+            $path,
+            'category.' . $extension,
+            'image/' . $extension,
+            '资质图片不可读',
+            ['type' => 'image']
+        );
+    }
+
+    /**
      * 获取类目名称信息
      * @return mixed
      */

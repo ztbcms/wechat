@@ -148,6 +148,10 @@
                                 :disabled="props.row.authorization_status != 1">
                             半屏小程序
                         </el-button>
+                        <el-button v-if="categoryUrl" type="text" size="mini"
+                                   :disabled="props.row.authorization_status != 1"
+                                   :title="props.row.authorization_status != 1 ? '请重新授权' : ''"
+                                   @click="handleMiniProgramCategory(props.row)">类目管理</el-button>
                         <el-button v-if="xpayUrl" type="text" size="mini"
                                    :disabled="props.row.authorization_status != 1"
                                    @click="handleVirtualPayment(props.row)">虚拟支付</el-button>
@@ -180,6 +184,7 @@
                     name: '',
                     account_type: '1',
                 },
+                categoryUrl: '',
                 xpayUrl: '',
                 lists: [],
                 totalCount: 0,
@@ -207,6 +212,7 @@
                         account_type: this.searchForm.account_type,
                     }
                     this.httpGet("/wechat/open.AuthorizerAdmin/list", data, function (res) {
+                        that.categoryUrl = res.data.category_url
                         that.xpayUrl = res.data.xpay_url
                         that.lists = res.data.items
                         that.totalCount = res.data.total_items
@@ -242,6 +248,10 @@
                 },
                 handleSwitchAccountType: function () {
                     this.search()
+                },
+                handleMiniProgramCategory(item) {
+                    const url = this.categoryUrl + '?authorizer_appid=' + encodeURIComponent(item.authorizer_appid)
+                    this.openNewIframeByUrl(item.name + '_类目管理', url)
                 },
                 // 小程序版本管理
                 handleMiniProgramVersion: function (item) {

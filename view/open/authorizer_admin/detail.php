@@ -36,11 +36,23 @@
                             </div>
                             <!--小程序配置信息 E-->
 
-                            <p><span style="font-weight: bold;">类目信息</span>(一级类目/二级类目)： </p>
+                            <p><b>类目信息</b>（{{ categories === null ? '上次同步' : '微信实时' }}）
+                                <el-button v-if="form.category_url" type="text" :disabled="form.authorization_status != 1"
+                                           @click="handleMiniProgramCategory">管理类目</el-button>
+                                <span v-if="form.authorization_status != 1">请重新授权</span>
+                            </p>
                             <div style="margin-left: 12px;">
-                                <template v-for="(item, index) in form.authorizer_info.MiniProgramInfo.categories"
-                                          :key="index">
-                                    <p>{{ item.first }} / {{ item.second }}</p>
+                                <p v-if="categoryError" style="color:#b45309">{{ categoryError }}</p>
+                                <template v-if="categories !== null">
+                                    <p v-if="!categories.length">暂无类目</p>
+                                    <p v-for="item in categories" :key="item.first + '-' + item.second">
+                                        {{ item.first_name }} / {{ item.second_name }}
+                                    </p>
+                                </template>
+                                <template v-else>
+                                    <p v-for="(item, index) in form.authorizer_info.MiniProgramInfo.categories" :key="index">
+                                        {{ item.first }} / {{ item.second }}
+                                    </p>
                                 </template>
                             </div>
                         </template>
@@ -83,6 +95,8 @@
             el: "#app",
             data: {
                 authorizer_appid: '',
+                categories: null,
+                categoryError: '',
                 form: {
                     name: '',
                     account_type: '',
@@ -93,6 +107,15 @@
                 this.getDetail()
             },
             methods: {
+                handleMiniProgramCategory() {
+                    const url = this.form.category_url + '?authorizer_appid=' + encodeURIComponent(this.authorizer_appid)
+                    if (parent !== window && parent.Ztbcms && parent.layer) {
+                        parent.Ztbcms.openNewIframeByUrl(this.form.name + '_类目管理', url)
+                        parent.layer.close(parent.layer.getFrameIndex(window.name))
+                    } else {
+                        this.openNewIframeByUrl(this.form.name + '_类目管理', url)
+                    }
+                },
                 getDetail: function () {
                     let that = this;
                     if (!this.authorizer_appid) {
@@ -103,7 +126,17 @@
                         authorizer_appid: this.authorizer_appid,
                     }
                     this.httpGet("/wechat/open.AuthorizerAdmin/detail", data, function (res) {
+                        if (!res.status) return that.$message.error(res.msg)
                         that.form = res.data
+                        if (!that.form.category_url || that.form.account_type != 1 || that.form.authorization_status != 1) return
+                        $.getJSON(that.form.category_url, {
+                            _action: 'settings', authorizer_appid: that.authorizer_appid
+                        }).done(function (result) {
+                            if (result.status) that.categories = result.data.categories
+                            else that.categoryError = result.msg
+                        }).fail(function () {
+                            that.categoryError = '实时查询失败，当前显示上次同步的类目'
+                        })
                     })
                 },
             }

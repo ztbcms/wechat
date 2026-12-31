@@ -219,3 +219,25 @@ php think wechat:start-push-ticket
 退款后请保留退款单号。复查时填写原 OpenID，将退款单号填入商户订单号。超时或结果未知时先查单，勿重复提交。所有操作以微信最终状态为准。回退代码无法撤销已提交的交易。
 
 在 `tp6/` 执行 `php tests/wechat_virtual_pay_live_test.php` 可离线检查全部实时请求。已安装 Chrome 且 Node 可解析 `playwright-core` 时，运行 `node tests/wechat_virtual_pay_view_test.cjs` 可编译正式模板并用拦截的微信响应测试页面，无需数据库及真实凭证。
+
+## 授权小程序的服务类目
+
+从「微信第三方平台 → 授权账号 → 小程序 → 类目管理」或账号详情进入。管理页实时查询微信，详情查询失败时显示上次同步的名称。按主体查类目仅供参考，实际可添加范围取自当前小程序。代码提审仍使用权限集 18 的类目名称接口。
+
+![已设置类目与额度](docs/category-list.png)
+
+### 上线与授权
+
+1. 配套部署主应用对 `open.MiniProgramCategoryAdmin` 的通用操作日志过滤，避免保存素材 ID 与上传响应。业务日志只记录操作人、账号、动作、类目和结果。无需新表、队列或环境变量。
+2. 在主应用 `tp6/` 执行 `php think module:menu-sync wechat`。授权账号下新增五个隐藏节点。查看需要 index，添加、补交和删除分别另需 add、modify、delete。上传图片另需 upload。沿用授权账号列表的后台角色范围。
+3. 小程序须处于授权中并授权权限集 30。缺失时先同步账号详情，仍缺失再重新授权。用测试小程序核对资质分组和上传限制，确认第三方平台业务回调能收到 `wxa_category_audit`。审核通过和驳回会在 HTTP 响应发送后同步账号快照，失败时可手动同步。
+
+### 操作与复查
+
+- 已设置条数受 category_limit 限制，本周期剩余添加次数为 quota，周期上限为 limit。删除后重新查询微信，不假定退回次数。
+- 每次添加一个二级类目。按微信原分组及备注上传材料，服务端核对名称，组合要求由微信判定。支持 JPG、PNG、GIF，建议每张 2 MB 以内，应用最多接收 10 MB，实际还受服务器和微信限制。临时素材失效后重新上传。
+- 审核中不可删除。未通过可按原因补交，不能改类目 ID。提交成功后刷新查看实际状态。超时或刷新失败时先复查，避免重复提交。回退前撤销写权限，代码回退无法撤销已提交的微信操作。
+
+![补交资质](docs/category-edit.png)
+
+在主应用 `tp6/` 运行 `php app/wechat/tests/MiniProgramCategoryTest.php`。配套主仓库另提供 `php tests/wechat_category_admin_test.php` 和 `node tests/wechat_category_view_test.cjs`，浏览器测试依赖 Chrome 和 playwright-core。测试及截图使用模拟数据。
