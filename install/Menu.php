@@ -173,14 +173,14 @@ return [
                         "route"  => "wechat/open.xpay/live",
                         "type"   => 1,
                         "status" => 0,
-                        "name"   => "虚拟支付 · 实时设置（含扣款、提现、广告金）",
+                        "name"   => "虚拟支付 · 运营工作台（含扣款、提现、广告金）",
                         "remark" => "仅授予可操作资金的管理员",
                     ],
                     [
                         "route"  => "wechat/open.xpay/index",
                         "type"   => 1,
                         "status" => 0,
-                        "name"   => "虚拟支付 · 查看道具任务",
+                        "name"   => "虚拟支付 · 查询道具进度",
                         "remark" => "",
                     ],
                     [

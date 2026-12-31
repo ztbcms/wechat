@@ -28,7 +28,7 @@ class VirtualPayClient
      * 使用现有第三方平台的授权凭证。
      * @param string $appid
      * @param int $env
-     * @param string|null $temporaryKey 实时页传入临时密钥，跳过配置表
+     * @param string|null $temporaryKey 已读取的服务端签名密钥，免签接口传空字符串
      * @return self
      * @throws RuntimeException
      */

@@ -121,7 +121,7 @@
             <div class="row">
                 <button v-if="active" @click="pause">暂停后续提交</button>
                 <button v-else-if="pending" class="primary" @click="resume">查询并继续</button>
-                <button v-if="available.length" @click="$root.navigate(1,1)">去发布</button>
+                <button v-if="auth.publish && available.length" @click="$root.navigate(1,1)">去发布</button>
             </div>
         </div>
         <div class="progress"><i :style="{width:completed/queue.length*100+'%'}"></i></div>

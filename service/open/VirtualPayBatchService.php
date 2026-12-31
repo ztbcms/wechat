@@ -6,7 +6,10 @@ use think\facade\Db;
 use InvalidArgumentException;
 use RuntimeException;
 
-/** 授权小程序的道具批次，按账号和环境隔离。 */
+/**
+ * 旧版授权小程序的道具批次，按账号和环境隔离。
+ * @deprecated 仅供保留批次表的旧集成使用。运营工作台已改用微信实时任务。
+ */
 class VirtualPayBatchService
 {
     /** 任务批次表 */

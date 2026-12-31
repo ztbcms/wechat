@@ -68,7 +68,7 @@ vpConsole.register('pay', {
     data: () => ({ amount: '', balance: null, show: false, id: '', info: null, receipt: null }),
     methods: {
         enter() {
-            if (!this.tab && this.cfg.key) this.load()
+            if (!this.tab && this.$root.hasKey) this.load()
         },
         load() {
             this.run(async () => {

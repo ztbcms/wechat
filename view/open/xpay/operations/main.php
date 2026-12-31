@@ -1,6 +1,6 @@
 <script>
 $(function () {
-    const emptyConfig = () => ({ key: '', offer: '', token: '', user: '', session: '', ip: '' })
+    const emptyConfig = () => ({ offer: '', token: '', user: '', session: '', ip: '' })
     const groups = [
         ['订单管理', 'order', '订单查询', '苹果订单查询'],
         ['道具管理', 'box', '上传道具', '发布道具', '任务进度'],
@@ -47,10 +47,23 @@ $(function () {
             authorized: false,
             permissions: {},
             rules: {},
+            configured: [],
             config: emptyConfig(),
             lookup: null
         },
         computed: {
+            hasKey() {
+                return this.configured.includes(this.env)
+            },
+            tabs() {
+                const p = this.permissions
+                const allowed = {
+                    0: [p.query, p.live],
+                    1: [p.upload, p.publish, p.index],
+                    8: [true, p.live]
+                }[this.page]
+                return this.current.slice(2).map((label, i) => !allowed || allowed[i] ? label : null)
+            },
             current() {
                 return groups[this.page]
             },
@@ -74,6 +87,8 @@ $(function () {
                     })
                     if (!r.status) throw Error(r.msg)
                     Object.assign(this, r.data)
+                    this.page = groups.findIndex((_, i) => this.visible(i))
+                    this.tab = this.tabs.findIndex(Boolean)
                     this.ready = true
                 } catch (e) {
                     this.error = e.message || '账号加载失败，请检查登录和权限'
@@ -97,9 +112,15 @@ $(function () {
                 this.lookup = null
                 this.navigate(8)
             },
+            visible(page) {
+                if (page === 8) return true
+                if (page === 1) return this.permissions.index
+                return this.permissions.live || (page === 0 && this.permissions.query)
+            },
             navigate(page, tab = 0) {
+                if (!this.visible(page)) return
                 this.page = page
-                this.tab = tab
+                this.tab = this.tabs[tab] ? tab : this.tabs.findIndex(Boolean)
                 this.$nextTick(() => {
                     window.scrollTo(0, 0)
                     this.$el.querySelector('nav .sel')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -133,12 +154,12 @@ $(function () {
                     !this.env || !(r.environment === 'live' || (r.environment === 'verify' && r.write)),
                     '请切换至正式环境后操作'
                 )
-                check(r.sign === 'token' || c.key, '请先在临时配置中填写当前环境的支付密钥')
+                check(r.sign === 'token' || this.hasKey, '请先在账户设置中配置当前环境的 AppKey')
                 check(
                     !session || (c.session && c.user === fields.openid && c.ip),
                     '请先配置该用户的临时登录凭证和 IP'
                 )
-                check(!direct || c.token, '解约需要在临时配置中提供当前小程序自有令牌')
+                check(!direct || c.token, '解约需要在账户设置中提供当前小程序自有令牌')
                 return { r, c, session, direct }
             },
             async request(operation, fields) {
@@ -158,7 +179,6 @@ $(function () {
                             env: this.env,
                             authorizer_appid: this.appid,
                             confirmed: r.write ? operation : '',
-                            virtual_pay_key: r.sign === 'token' ? '' : c.key,
                             session_key: session ? c.session : '',
                             session_user: session ? c.user : '',
                             access_token: direct ? c.token : ''

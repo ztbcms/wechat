@@ -132,7 +132,7 @@ class VirtualPayLiveService
      * @param int $env 微信环境
      * @param string $operation 经过权限检查的操作
      * @param array $input 表单
-     * @param string $key 临时 AppKey
+     * @param string $key 当前环境的服务端 AppKey
      * @param string $sessionKey 用户登录密钥
      * @param string $token 小程序自有令牌
      * @return array
