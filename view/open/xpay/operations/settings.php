@@ -10,17 +10,26 @@
                 :rows="[['小程序',$root.name],['应用标识',$root.appid,true],['当前环境',$root.environment]]"
             ></vp-info>
         </section>
-        <form class="panel stack" @submit.prevent="apply" autocomplete="off">
+        <section class="panel stack">
             <div class="between">
-                <h2>临时调用凭证</h2>
-                <span class="tag">{{cfg.key?'已配置支付密钥':'未配置支付密钥'}}</span>
+                <h2>虚拟支付 AppKey · {{ $root.environment }}</h2>
+                <span class="tag">{{ $root.hasKey ? '已配置' : '未配置' }}</span>
             </div>
-            <p>仅在当前页面使用，刷新或切换环境后清除。请确认凭证属于当前小程序。</p>
+            <p>按小程序和环境分别保存。密钥由服务端签名时读取，保存后不再显示。</p>
+            <form v-if="auth.configure" class="row" @submit.prevent="saveKey" autocomplete="off">
+                <input type="password" v-model.trim="keyInput" autocomplete="new-password" required
+                    maxlength="1024" aria-label="虚拟支付 AppKey"
+                    :placeholder="$root.hasKey ? '输入新的 AppKey' : '输入当前环境的 AppKey'" />
+                <button class="primary" :disabled="!keyInput || $root.busy">
+                    {{ $root.hasKey ? '替换 AppKey' : '保存 AppKey' }}
+                </button>
+            </form>
+            <p v-else-if="!$root.hasKey">请联系有基础配置权限的管理员配置密钥。</p>
+        </section>
+        <form v-if="auth.live" class="panel stack" @submit.prevent="apply" autocomplete="off">
+            <h2>临时调用凭证</h2>
+            <p>以下内容仅在当前页面使用，刷新或切换环境后清除，不影响已保存的 AppKey。</p>
             <div class="fields">
-                <label>
-                    虚拟支付 AppKey
-                    <input type="password" v-model.trim="draft.key" autocomplete="new-password" />
-                </label>
                 <label>
                     支付应用编号（订阅扣款）
                     <input v-model.trim="draft.offer" />
@@ -87,11 +96,42 @@
 </script>
 <script>
 vpConsole.register('shield', {
-    data: () => ({ draft: {}, merchant: null }),
+    data: () => ({ keyInput: '', draft: {}, merchant: null }),
     activated() {
         this.draft = { ...this.cfg }
     },
+    deactivated() {
+        this.keyInput = ''
+    },
+    watch: {
+        tab() {
+            this.keyInput = ''
+        }
+    },
     methods: {
+        saveKey() {
+            this.run(async () => {
+                const root = this.$root
+                const env = root.env
+                const action = root.hasKey ? '替换 AppKey' : '保存 AppKey'
+                await this.ask(action, root.hasKey ? '替换后，后续请求将使用新密钥。' : '确认保存该环境的支付密钥？')
+                try {
+                    const result = await $.ajax({
+                        url: "{:api_url('/wechat/open.xpay/configure')}",
+                        type: 'POST',
+                        dataType: 'json',
+                        global: false,
+                        timeout: 15000,
+                        data: { authorizer_appid: root.appid, env, virtual_pay_key: this.keyInput }
+                    })
+                    vpConsole.check(result.status, result.msg || '保存失败，请重试')
+                    if (!root.configured.includes(env)) root.configured.push(env)
+                    this.ok(root.environment + ' AppKey 已保存')
+                } finally {
+                    this.keyInput = ''
+                }
+            })
+        },
         apply() {
             this.$root.config = { ...this.draft }
             this.ok('已应用到当前页面')

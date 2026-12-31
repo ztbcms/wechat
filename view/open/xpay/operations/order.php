@@ -64,7 +64,7 @@
                     <button v-if="auth.refund && !o.is_refund && !o.blocked" @click="amount='';reason=3;show=true">
                         申请退款
                     </button>
-                    <button class="primary" v-if="!o.is_refund && [2,3].includes(o.status)" @click="ship">
+                    <button class="primary" v-if="auth.live && !o.is_refund && [2,3].includes(o.status)" @click="ship">
                         确认发货
                     </button>
                 </div>
@@ -193,7 +193,7 @@ vpConsole.register('order', {
     methods: {
         enter() {
             const q = this.$root.lookup
-            if (!q && this.tab === 0 && this.o && this.cfg.key) return this.refresh()
+            if (!q && this.tab === 0 && this.o && this.$root.hasKey) return this.refresh()
             if (q) {
                 this.reset()
                 this.$root.lookup = null

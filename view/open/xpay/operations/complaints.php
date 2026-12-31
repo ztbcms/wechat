@@ -159,7 +159,7 @@ vpConsole.register('chat', {
     },
     methods: {
         enter() {
-            if (this.cfg.key) this.load(0)
+            if (this.$root.hasKey) this.load(0)
         },
         reset() {
             this.dates = vpConsole.dates()

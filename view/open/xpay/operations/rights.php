@@ -284,7 +284,7 @@ vpConsole.register('sub', {
                     c = this.contract
                 this.$root.validate(pay ? 'submit_subscribe_pay_order' : 'send_subscribe_pre_payment')
                 if (pay && this.notice) vpConsole.check(this.notice === n, '金额已变动，请重新发送扣款预通知')
-                if (pay) vpConsole.check(this.cfg.offer, '请在临时配置中填写支付应用编号')
+                if (pay) vpConsole.check(this.cfg.offer, '请在账户设置中填写支付应用编号')
                 else vpConsole.check(n >= 100, '预通知金额不能低于 1 元')
                 await this.ask(
                     pay ? '扣款' : '发送预通知',

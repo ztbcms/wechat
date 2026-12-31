@@ -21,6 +21,21 @@ class AuthorizerAdmin extends AdminController
 {
 
     /**
+     * 按已有权限选择同一工作台的入口，避免向查单人员授予资金操作权限。
+     * @return string
+     */
+    private function virtualPayUrl(): string
+    {
+        $user = AdminUserService::getInstance();
+        foreach (['live', 'query', 'index', 'configure'] as $action) {
+            if ($user->hasPermission('wechat', 'open.xpay', $action)) {
+                return (string) api_url('/wechat/open.xpay/' . $action);
+            }
+        }
+        return '';
+    }
+
+    /**
      * 授权账号列表
      * @param Request $request
      */
@@ -60,9 +75,7 @@ class AuthorizerAdmin extends AdminController
             $total_items = $model->where($where)->count();
             return self::returnSuccessJson([
                 'items' => $lists,
-                'can_live_xpay' => AdminUserService::getInstance()->hasPermission('wechat', 'open.xpay', 'live'),
-                'can_query_xpay' => AdminUserService::getInstance()->hasPermission('wechat', 'open.xpay', 'query'),
-                'can_view_xpay' => AdminUserService::getInstance()->hasPermission('wechat', 'open.xpay', 'index'),
+                'xpay_url' => $this->virtualPayUrl(),
                 'total_items' => $total_items,
                 'page' => intval($page),
                 'limit' => intval($page_size),
