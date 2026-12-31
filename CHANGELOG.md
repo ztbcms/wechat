@@ -1,3 +1,26 @@
+## 2.13.0
+
+发布日期：2026-12-31
+
+### Changes
+
+- open: 提交小程序代码时，支持输入版本号筛选代码模板。
+- open: 授权账号列表统一为一个「虚拟支付」入口。运营工作台按角色权限提供订单、道具、代币、订阅、资金、账单、广告金、投诉和账户设置等功能。
+- open: 在「账户设置 → 基础配置」按小程序和环境保存或替换 AppKey。已有配置自动生效，页面仅显示配置状态。
+- open: 道具上传和发布改用本页队列，可实时查询微信任务进度。刷新、关闭页面或切换环境会清空队列，旧版历史批次和跨页面恢复功能已移除。
+- SDK: 独立封装 39 个虚拟支付接口，支持普通小程序直连和第三方平台代调用。商家解约需使用小程序自有凭证。详见[虚拟支付开发指南](docs/virtual-pay-sdk.md)。
+
+### Fixes
+
+无
+
+### Upgrade Notes
+
+1. 停用旧版道具批次处理程序，按实际表前缀备份 `wechat_open_virtual_pay_item` 和 `wechat_open_virtual_pay_batch`。如有外部代码调用 `VirtualPayBatchService` 或旧版道具方法，请按[迁移指南](docs/virtual-pay-sdk.md#从旧版道具批次迁移)改用实时接口。
+2. 同步部署主项目的 `OperationlogModel` 和 wechat 模块，避免将支付凭证和业务数据写入操作日志。
+3. 在主项目 `tp6/` 目录运行 `php think migrate:run`，执行 `20261231090000_drop_wechat_virtual_pay_tasks.php`，永久删除上述两张任务表，保留 AppKey 配置表。
+4. 在同一目录运行 `php think module:menu-sync wechat`，仅向具备扣款、提现和广告金操作权限的管理员授予 `wechat/open.xpay/live`。
+
 ## 2.12.0
 
 发布日期：2026-12-28
