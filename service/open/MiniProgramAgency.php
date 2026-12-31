@@ -6,6 +6,7 @@
 namespace app\wechat\service\open;
 
 use app\wechat\libs\open\Constant;
+use app\wechat\libs\virtualpay\VirtualPayClient;
 use app\wechat\model\open\OpenAuthorizer;
 use app\wechat\service\OpenService;
 use InvalidArgumentException;
@@ -45,6 +46,18 @@ class MiniProgramAgency
     function getApp()
     {
         return $this->miniProgramApp;
+    }
+
+    /**
+     * 使用当前授权小程序的凭证创建虚拟支付客户端。
+     * @param string $appKey 当前环境支付密钥
+     * @param int $env 微信环境
+     * @return VirtualPayClient
+     * @throws InvalidArgumentException
+     */
+    public function virtualPay(string $appKey, int $env): VirtualPayClient
+    {
+        return new VirtualPayClient($this->getApp(), $appKey, $env);
     }
 
     // 小程序登录 S

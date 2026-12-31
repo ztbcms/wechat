@@ -61,6 +61,7 @@ class VirtualPayOrderService
         $order = array_intersect_key($raw, array_flip([
             'order_id', 'wx_order_id', 'order_type', 'status', 'order_fee', 'paid_fee',
             'left_fee', 'refund_fee', 'create_time', 'paid_time', 'env_type',
+            'provide_time', 'sett_time', 'sett_state', 'wxpay_order_id', 'channel_order_id',
         ]));
         $field = isset($key['order_id']) ? 'order_id' : 'wx_order_id';
         if (($order[$field] ?? null) !== $key[$field]) {

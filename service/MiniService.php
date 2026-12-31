@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace app\wechat\service;
 
 use app\common\service\BaseService;
+use app\wechat\libs\virtualpay\VirtualPayClient;
 use app\wechat\libs\WechatConfig;
 use app\wechat\model\WechatApplication;
 use app\wechat\service\mini\Live;
@@ -15,6 +16,7 @@ use app\wechat\service\mini\Subscribe;
 use app\wechat\service\mini\User;
 use EasyWeChat\Factory;
 use Exception;
+use InvalidArgumentException;
 use Throwable;
 
 /**
@@ -66,6 +68,18 @@ class MiniService extends BaseService
         ];
         $this->app_id = $application->app_id;
         $this->app = Factory::miniProgram($config);
+    }
+
+    /**
+     * 使用当前普通小程序的调用凭证创建虚拟支付客户端。
+     * @param string $appKey 当前环境支付密钥
+     * @param int $env 微信环境
+     * @return VirtualPayClient
+     * @throws InvalidArgumentException
+     */
+    public function virtualPay(string $appKey, int $env): VirtualPayClient
+    {
+        return new VirtualPayClient($this->getApp(), $appKey, $env);
     }
 
     /**

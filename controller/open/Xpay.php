@@ -12,6 +12,7 @@ use app\wechat\model\open\OpenAuthorizer;
 use app\wechat\service\open\VirtualPayBatchService;
 use app\wechat\service\open\VirtualPayClient;
 use app\wechat\service\open\VirtualPayConfigService;
+use app\wechat\service\open\VirtualPayLiveService;
 use app\wechat\service\open\VirtualPayOrderService;
 use InvalidArgumentException;
 use RuntimeException;
@@ -20,6 +21,78 @@ use Throwable;
 /** 授权小程序虚拟支付，各操作由 AdminAuth 分别鉴权。 */
 class Xpay extends AdminController
 {
+    /**
+     * 虚拟支付实时工具。沿用后台账号、权限和微信授权，不读写虚拟支付表。
+     * @param Request $request
+     * @return Json|\think\response\View
+     */
+    public function live(Request $request)
+    {
+        if ($request->isGet() && !$request->get('data')) {
+            return view('live');
+        }
+        try {
+            $appid = $request->isGet() ? $request->get('authorizer_appid') : $request->post('authorizer_appid');
+            $account = $this->account($appid);
+            $user = AdminUserService::getInstance();
+            $permissions = ['live' => true];
+            foreach (['index', 'upload', 'publish', 'query', 'refund'] as $action) {
+                $permissions[$action] = $user->hasPermission('wechat', 'open.xpay', $action);
+            }
+            $permissions['refund'] = $permissions['query'] && $permissions['refund'];
+            if ($request->isGet()) {
+                return self::returnSuccessJson([
+                    'name' => $account->name,
+                    'authorized' => $this->hasScope($account),
+                    'permissions' => $permissions,
+                    'rules' => array_map(static function (array $api): array {
+                        return array_intersect_key($api, array_flip(['permission', 'environment', 'write', 'sign']));
+                    }, VirtualPayLiveService::catalog()),
+                ]);
+            }
+            if (!$request->isPost()) {
+                return self::returnErrorJson('请求方式错误');
+            }
+            $operation = $request->post('operation');
+            $api = VirtualPayLiveService::definition(is_string($operation) ? $operation : '');
+            if (empty($permissions[$api['permission']])) {
+                return self::returnErrorJson('缺少该操作权限', [], 403);
+            }
+            $env = $this->environment($request->post('env'));
+            $direct = $operation === 'cancel_subscribe_contract';
+            if (!$direct && !$this->hasScope($account)) {
+                return self::returnErrorJson('缺少虚拟支付权限集 157');
+            }
+            if ($api['write'] && $request->post('confirmed') !== $operation) {
+                return self::returnErrorJson('请先确认本次操作');
+            }
+            $input = $request->post('fields', []);
+            $key = $request->post('virtual_pay_key', '', null);
+            $session = $request->post('session_key', '', null);
+            $token = $request->post('access_token', '', null);
+            if (!is_array($input) || !is_string($key) || !is_string($session) || !is_string($token)) {
+                return self::returnErrorJson('参数格式错误');
+            }
+            if ($api['sign'] === 'session' && ($input['openid'] ?? '') !== $request->post('session_user')) {
+                return self::returnErrorJson('当前用户与临时登录凭证不匹配，请重新配置');
+            }
+            $result = VirtualPayLiveService::request(
+                $appid,
+                $env,
+                $operation,
+                $input,
+                trim($key),
+                trim($session),
+                trim($token)
+            );
+            return self::returnSuccessJson($result)->header(['Cache-Control' => 'no-store']);
+        } catch (InvalidArgumentException $e) {
+            return self::returnErrorJson($e->getMessage());
+        } catch (Throwable $e) {
+            return self::returnErrorJson('未能确认结果，请检查授权或网络。资金操作请先查询状态，勿重复提交。');
+        }
+    }
+
     /**
      * 仅查看当前账号的本地记录，不推进任务。
      * @param Request $request
