@@ -3,13 +3,12 @@
 namespace app\wechat\service\open;
 
 use app\wechat\libs\virtualpay\VirtualPayClient as Sdk;
-use app\wechat\libs\virtualpay\VirtualPayException;
 use app\wechat\service\OpenService;
 use EasyWeChat\MiniProgram\Application;
 use InvalidArgumentException;
 use RuntimeException;
 
-/** 兼容原有道具批次和运营后台。通用业务请使用 libs\virtualpay 下的客户端。 */
+/** 运营工作台的微信请求适配器。通用业务请使用 libs\virtualpay 下的客户端。 */
 class VirtualPayClient
 {
     /** @var Sdk 通用微信客户端 */
@@ -79,76 +78,6 @@ class VirtualPayClient
             $sdk = Sdk::withAccessToken($token, $this->key, $this->env, $http);
         }
         return VirtualPayLiveService::dispatch($sdk, $operation, $data, $sessionKey);
-    }
-
-    /**
-     * 兼容原批次处理依赖的凭证异常类型。
-     * @param callable $action SDK 请求
-     * @return array
-     * @throws RuntimeException
-     */
-    private function batch(callable $action): array
-    {
-        try {
-            return $action();
-        } catch (VirtualPayException $e) {
-            if ($e->getCode() === VirtualPayException::CREDENTIAL) {
-                throw new VirtualPayCredentialException('获取微信授权凭证失败，请检查第三方平台 Ticket 和小程序授权');
-            }
-            throw $e;
-        }
-    }
-
-    /**
-     * 启动上传。
-     * @param array $item
-     * @return array
-     * @throws RuntimeException
-     */
-    public function startUpload(array $item): array
-    {
-        return $this->batch(function () use ($item) {
-            return $this->sdk->startUploadGoods([[
-                'id' => $item['goods_id'],
-                'name' => $item['name'],
-                'price' => (int) $item['price_fen'],
-                'remark' => $item['remark'],
-                'item_url' => $item['item_url'],
-            ]]);
-        });
-    }
-
-    /**
-     * 查询当前上传任务。
-     * @return array
-     * @throws RuntimeException
-     */
-    public function queryUpload(): array
-    {
-        return $this->batch([$this->sdk, 'queryUploadGoods']);
-    }
-
-    /**
-     * 发布开发版本中的道具。
-     * @param string $id
-     * @return array
-     * @throws RuntimeException
-     */
-    public function startPublish(string $id): array
-    {
-        return $this->batch(function () use ($id) {
-            return $this->sdk->startPublishGoods([['id' => $id]]);
-        });
-    }
-
-    /**
-     * 查询当前发布任务。
-     * @return array
-     * @throws RuntimeException
-     */
-    public function queryPublish(): array
-    {
-        return $this->batch([$this->sdk, 'queryPublishGoods']);
     }
 
     /**

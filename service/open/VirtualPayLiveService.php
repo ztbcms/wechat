@@ -68,6 +68,28 @@ class VirtualPayLiveService
     }
 
     /**
+     * 核对单件道具的名称、备注和图片，允许微信模板中的无扩展名图片。
+     * @param array $data 已按接口目录转换的上传字段
+     * @return void
+     * @throws InvalidArgumentException
+     */
+    private static function validateGoods(array $data): void
+    {
+        if (mb_strlen($data['name'], 'UTF-8') > 20 || mb_strlen($data['remark'], 'UTF-8') > 1024) {
+            throw new InvalidArgumentException('名称最多 20 字，备注最多 1024 字');
+        }
+        $url = $data['item_url'];
+        $wechatImage = preg_match(
+            '~^https://wxaintpcos\.wxqcloud\.qq\.com\.cn/public/[\w-]+/WxaVirtualPay/[\w-]+(?:\?[^#]*)?$~D',
+            $url
+        );
+        if (!filter_var($url, FILTER_VALIDATE_URL) || !preg_match('~^https?://~i', $url)
+            || (!$wechatImage && !preg_match('/\.(jpe?g|png)$/i', (string) parse_url($url, PHP_URL_PATH)))) {
+            throw new InvalidArgumentException('请填写 JPG、PNG 或微信道具图片地址');
+        }
+    }
+
+    /**
      * 校验环境，按微信字段类型构建请求。退款参数交由原订单服务复查。
      * @param string $operation
      * @param array $input
@@ -91,6 +113,9 @@ class VirtualPayLiveService
             if (trim($value) !== '') {
                 $data[$name] = self::convert($type, trim($value), $label);
             }
+        }
+        if ($operation === 'start_upload_goods') {
+            self::validateGoods($data);
         }
         if (in_array($operation, ['query_order', 'refund_order', 'notify_provide_goods'], true)
             && isset($data['order_id']) === isset($data['wx_order_id'])) {
