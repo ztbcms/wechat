@@ -164,6 +164,52 @@ return [
                 "name"   => "授权入口",
             ],
             [
+                "route"  => "wechat/open.CodeTemplateAdmin/index",
+                "type"   => 1,
+                "status" => 1,
+                "name"   => "模板库管理",
+                "child"  => [
+                    [
+                        "route"  => "wechat/open.CodeTemplateAdmin/addToTemplate",
+                        "type"   => 1,
+                        "status" => 0,
+                        "name"   => "草稿入库",
+                    ],
+                    [
+                        "route"  => "wechat/open.CodeTemplateAdmin/deleteTemplate",
+                        "type"   => 1,
+                        "status" => 0,
+                        "name"   => "删除代码模板",
+                    ],
+                ],
+            ],
+            [
+                "route"  => "wechat/open.PlatformDomainAdmin/index",
+                "type"   => 1,
+                "status" => 1,
+                "name"   => "域名管理",
+                "child"  => [
+                    [
+                        "route"  => "wechat/open.PlatformDomainAdmin/modifyServerDomain",
+                        "type"   => 1,
+                        "status" => 0,
+                        "name"   => "修改服务器域名",
+                    ],
+                    [
+                        "route"  => "wechat/open.PlatformDomainAdmin/modifyJumpDomain",
+                        "type"   => 1,
+                        "status" => 0,
+                        "name"   => "修改业务域名",
+                    ],
+                    [
+                        "route"  => "wechat/open.PlatformDomainAdmin/getJumpDomainConfirmFile",
+                        "type"   => 1,
+                        "status" => 0,
+                        "name"   => "获取业务域名校验文件",
+                    ],
+                ],
+            ],
+            [
                 "route"  => "wechat/open.AuthorizerAdmin/list",
                 "type"   => 0,
                 "status" => 1,
