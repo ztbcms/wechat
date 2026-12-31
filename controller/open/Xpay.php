@@ -14,7 +14,6 @@ use app\wechat\service\open\VirtualPayClient;
 use app\wechat\service\open\VirtualPayConfigService;
 use app\wechat\service\open\VirtualPayLiveService;
 use app\wechat\service\open\VirtualPayOrderService;
-use GuzzleHttp\Client;
 use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
@@ -77,9 +76,15 @@ class Xpay extends AdminController
             if ($api['sign'] === 'session' && ($input['openid'] ?? '') !== $request->post('session_user')) {
                 return self::returnErrorJson('当前用户与临时登录凭证不匹配，请重新配置');
             }
-            $client = $direct ? new VirtualPayClient(new Client(), trim($key), $env)
-                : VirtualPayClient::forAccount($appid, $env, trim($key));
-            $result = $client->live($operation, $input, trim($session), trim($token));
+            $result = VirtualPayLiveService::request(
+                $appid,
+                $env,
+                $operation,
+                $input,
+                trim($key),
+                trim($session),
+                trim($token)
+            );
             return self::returnSuccessJson($result)->header(['Cache-Control' => 'no-store']);
         } catch (InvalidArgumentException $e) {
             return self::returnErrorJson($e->getMessage());

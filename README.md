@@ -1,5 +1,7 @@
 # wechat模块
 
+[虚拟支付开发指南](docs/virtual-pay-sdk.md) · 普通小程序、第三方代调用、39 个接口及测试
+
 ## 依赖
 
 本模块不再依赖 `overtrue/wechat`，改用维护分支 [Jayin/easywechat](https://github.com/Jayin/easywechat.git)，Composer 包名为 `w7corp/easywechat`。
