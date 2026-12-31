@@ -91,7 +91,8 @@ class VirtualPayClient
             return (new VirtualPayOrderService($this))->refundOrder($data);
         }
         if ($operation === 'query_order') {
-            return $this->queryOrder($data);
+            $order = (new VirtualPayOrderService($this))->queryOrder($data);
+            return ['errcode' => 0, 'order' => $order];
         }
         return $this->send('/xpay/' . $operation, $data, $api['sign'], $sessionKey, $token);
     }

@@ -46,7 +46,9 @@ class Xpay extends AdminController
                     'name' => $account->name,
                     'authorized' => $this->hasScope($account),
                     'permissions' => $permissions,
-                    'apis' => VirtualPayLiveService::catalog(),
+                    'rules' => array_map(static function (array $api): array {
+                        return array_intersect_key($api, array_flip(['permission', 'environment', 'write', 'sign']));
+                    }, VirtualPayLiveService::catalog()),
                 ]);
             }
             if (!$request->isPost()) {
@@ -71,6 +73,9 @@ class Xpay extends AdminController
             $token = $request->post('access_token', '', null);
             if (!is_array($input) || !is_string($key) || !is_string($session) || !is_string($token)) {
                 return self::returnErrorJson('参数格式错误');
+            }
+            if ($api['sign'] === 'session' && ($input['openid'] ?? '') !== $request->post('session_user')) {
+                return self::returnErrorJson('当前用户与临时登录凭证不匹配，请重新配置');
             }
             $client = $direct ? new VirtualPayClient(new Client(), trim($key), $env)
                 : VirtualPayClient::forAccount($appid, $env, trim($key));
