@@ -168,7 +168,7 @@ php think wechat:start-push-ticket
 ### 部署与权限
 
 1. 确认小程序已开通虚拟支付并授权权限集 157，平台 Ticket 和授权令牌可用。使用 HTTPS 访问后台。
-2. 新装使用 `install/Wechat.sql` 中的 `cms_wechat_open_virtual_pay_config` 表。已使用明文 AppKey 的站点可沿用原配置。若仅部署过实时入口，请按站点前缀补建配置表。无需道具批次表、明细表或后台队列。历史迁移创建过的旧表可以保留，工作台不读写其中的记录。
+2. 新装使用 `install/Wechat.sql` 中的 `cms_wechat_open_virtual_pay_config` 表。已使用明文 AppKey 的站点可沿用原配置。若仅部署过实时入口，请按站点前缀补建配置表。无需道具批次表、明细表或后台队列。主项目提供迁移清理旧任务表，升级步骤见下文。
 3. 同步主项目的 `OperationlogModel` 变更。业务请求和响应不写操作日志。配置操作记录小程序、环境和操作人，不记录密钥。确认操作日志表支持 IPv6。
 4. 在 `tp6/` 运行 `php think module:menu-sync wechat --dry-run` 核对菜单，需要同步时运行 `php think module:menu-sync wechat`。授权账号页仅展示一个入口，使用已有权限节点决定可操作范围。
 
@@ -180,6 +180,14 @@ php think wechat:start-push-ticket
 | index | 实时查询微信当前道具任务 |
 | upload、publish | 分别上传、发布道具，均需 index 核对进度 |
 | live | 其余实时业务，含发货、扣款、提现、广告金等，仅授予具备相应资金操作权限的人员 |
+
+### 清理旧版道具任务表
+
+1. 升级前核对未完成的任务，停用旧版批次处理程序。按实际表前缀备份 `wechat_open_virtual_pay_item` 和 `wechat_open_virtual_pay_batch`。如有外部代码调用旧批次服务，请先改用实时接口。
+2. 部署工作台及配套主项目后，在主项目 `tp6/` 目录运行 `php think migrate:run`。仍使用旧版密文配置的站点请先阅读下方密文升级说明。
+3. 迁移 `20261231090000` 仅删除当前表前缀下的道具明细表和批次表，缺表时跳过。原有 `wechat_open_virtual_pay_config` 配置表保留。首次安装模块的 SQL 无需创建任务表。
+
+**删除任务历史不可逆。** 回退旧版批次功能需从备份恢复两张表。删除本地历史不会取消微信已受理的操作，请在工作台核对微信当前任务，避免重复提交。
 
 ### 账户设置
 

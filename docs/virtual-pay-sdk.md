@@ -64,7 +64,18 @@ $result = $pay->refundOrder(
 
 - 微信业务错误保留原始 `errcode`、`errmsg` 和其他字段。展示给运营人员时应选择业务字段、转换状态和单位，避免直接输出响应。
 - 参数校验失败抛出 `InvalidArgumentException`。请求异常抛出同命名空间的 `VirtualPayException`，通过 `getCode()` 区分凭证获取失败 `CREDENTIAL`、传输失败 `TRANSPORT` 和响应异常 `RESPONSE`。写操作超时后先核实处理结果，避免重复提交。
-- 后台继续使用 [VirtualPayLiveService](../service/open/VirtualPayLiveService.php) 处理表单与分发，保留原有订单复核、权限控制与结果展示。旧的 `service/open/VirtualPayClient` 用于兼容已有调用。新业务使用 `libs/virtualpay` 下的具名方法。
+- 后台继续使用 [VirtualPayLiveService](../service/open/VirtualPayLiveService.php) 处理表单与分发，保留原有订单复核、权限控制与结果展示。`service/open/VirtualPayClient` 仅适配工作台和订单服务。独立接入使用 `libs/virtualpay` 下的具名方法。
+
+## 从旧版道具批次迁移
+
+旧版 `VirtualPayBatchService` 和 `VirtualPayCredentialException` 已移除。工作台只保留本页队列，重新打开后可向微信查询当前任务。外部调用方按下表改用通用客户端，按 `errcode` 和微信任务结果判断是否完成。凭证获取失败可检查 `VirtualPayException::CREDENTIAL`。
+
+| 旧方法 | 通用客户端方法 |
+| --- | --- |
+| `startUpload($item)` | `startUploadGoods([$item])`，字段 `goods_id` 改为 `id`，`price_fen` 改为整数分 `price` |
+| `queryUpload()` | `queryUploadGoods()` |
+| `startPublish($id)` | `startPublishGoods([['id' => $id]])` |
+| `queryPublish()` | `queryPublishGoods()` |
 
 ## 环境和签名
 

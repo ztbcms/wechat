@@ -258,7 +258,7 @@ vpConsole.register('box', {
                     check(/^[-\w]{1,20}$/.test(x.goods_id), '道具 ID 格式不正确')
                     if (type === 'upload') {
                         amount(x.price)
-                        check(/^https?:\/\//i.test(x.item_url), '请输入可访问的图片网址')
+                        check(goodsExcel.validImage(x.item_url), '请填写 JPG、PNG 或微信道具图片地址')
                     }
                 }
                 await this.ask(

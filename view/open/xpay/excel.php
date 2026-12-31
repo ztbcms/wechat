@@ -118,6 +118,6 @@
             return {rows: retained.concat(added), count: added.length}
         }
 
-        return { load, download, parse }
+        return { load, download, parse, validImage }
     })()
 </script>
