@@ -182,6 +182,10 @@
                         authorizer_appid: this.authorizer_appid,
                     }
                     this.httpGet("/wechat/open.MiniProgramCodeAdmin/version", data, function (res) {
+                        if (!res.status) {
+                            that.$message.error(res.msg || '版本查询失败')
+                            return
+                        }
                         that.exp_info = res.data.exp_info
                         that.release_info = res.data.release_info
                         that.audit_info = res.data.audit_info

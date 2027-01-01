@@ -216,6 +216,20 @@ return [
                 "name"   => "授权账号",
                 "child"  => [
                     [
+                        "route"  => "wechat/open.MiniProgramBatchReleaseAdmin/index",
+                        "type"   => 1,
+                        "status" => 0,
+                        "name"   => "小程序批量发布 · 查看与检查",
+                        "remark" => "",
+                    ],
+                    [
+                        "route"  => "wechat/open.MiniProgramBatchReleaseAdmin/release",
+                        "type"   => 1,
+                        "status" => 0,
+                        "name"   => "小程序批量发布 · 执行发布",
+                        "remark" => "",
+                    ],
+                    [
                         "route"  => "wechat/open.MiniProgramCategoryAdmin/index",
                         "type"   => 1,
                         "status" => 0,

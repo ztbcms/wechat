@@ -84,6 +84,9 @@ class AuthorizerAdmin extends AdminController
             $total_items = $model->where($where)->count();
             return self::returnSuccessJson([
                 'items' => $lists,
+                'batch_release_url' => AdminUserService::getInstance()
+                    ->hasPermission('wechat', 'open.miniprogrambatchreleaseadmin', 'index')
+                    ? (string) api_url('/wechat/open.MiniProgramBatchReleaseAdmin/index') : '',
                 'category_url' => $this->categoryUrl(),
                 'xpay_url' => $this->virtualPayUrl(),
                 'total_items' => $total_items,
