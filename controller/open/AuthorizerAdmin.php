@@ -19,6 +19,15 @@ use think\Request;
  */
 class AuthorizerAdmin extends AdminController
 {
+    /**
+     * 仅向有查看权限的后台用户提供类目管理入口。
+     * @return string
+     */
+    private function categoryUrl(): string
+    {
+        return AdminUserService::getInstance()->hasPermission('wechat', 'open.miniprogramcategoryadmin', 'index')
+            ? (string) api_url('/wechat/open.MiniProgramCategoryAdmin/index') : '';
+    }
 
     /**
      * 按已有权限选择同一工作台的入口，避免向查单人员授予资金操作权限。
@@ -75,6 +84,7 @@ class AuthorizerAdmin extends AdminController
             $total_items = $model->where($where)->count();
             return self::returnSuccessJson([
                 'items' => $lists,
+                'category_url' => $this->categoryUrl(),
                 'xpay_url' => $this->virtualPayUrl(),
                 'total_items' => $total_items,
                 'page' => intval($page),
@@ -107,7 +117,10 @@ class AuthorizerAdmin extends AdminController
         if ($action == 'getDetail') {
             $model = new OpenAuthorizer();
             $row = $model->where('authorizer_appid', $authorizer_appid)->find();
-            return self::returnSuccessJson($row->toArray());
+            if (!$row) {
+                return self::returnErrorJson('未找到授权账号');
+            }
+            return self::returnSuccessJson($row->toArray() + ['category_url' => $this->categoryUrl()]);
         }
 
         return view('detail');

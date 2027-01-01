@@ -170,6 +170,41 @@ return [
                 "name"   => "授权账号",
                 "child"  => [
                     [
+                        "route"  => "wechat/open.MiniProgramCategoryAdmin/index",
+                        "type"   => 1,
+                        "status" => 0,
+                        "name"   => "小程序类目 · 查看类目",
+                        "remark" => "",
+                    ],
+                    [
+                        "route"  => "wechat/open.MiniProgramCategoryAdmin/upload",
+                        "type"   => 1,
+                        "status" => 0,
+                        "name"   => "小程序类目 · 上传资质",
+                        "remark" => "",
+                    ],
+                    [
+                        "route"  => "wechat/open.MiniProgramCategoryAdmin/add",
+                        "type"   => 1,
+                        "status" => 0,
+                        "name"   => "小程序类目 · 添加类目",
+                        "remark" => "",
+                    ],
+                    [
+                        "route"  => "wechat/open.MiniProgramCategoryAdmin/modify",
+                        "type"   => 1,
+                        "status" => 0,
+                        "name"   => "小程序类目 · 补交资质",
+                        "remark" => "",
+                    ],
+                    [
+                        "route"  => "wechat/open.MiniProgramCategoryAdmin/delete",
+                        "type"   => 1,
+                        "status" => 0,
+                        "name"   => "小程序类目 · 删除类目",
+                        "remark" => "",
+                    ],
+                    [
                         "route"  => "wechat/open.xpay/live",
                         "type"   => 1,
                         "status" => 0,
