@@ -24,9 +24,9 @@
             </el-alert>
             <div class="filter-container" style="margin-top: 15px;">
                 <el-form :inline="true" :model="searchForm" size="small">
-                    <el-form-item label="推送时间">
+                    <el-form-item label="事件时间">
                         <el-date-picker
-                                v-model="searchForm.receive_time"
+                                v-model="searchForm.create_time"
                                 type="daterange"
                                 range-separator="至"
                                 start-placeholder="开始日期"
@@ -46,8 +46,8 @@
                 highlight-current-row
                 style="width: 100%">
             <el-table-column
-                    prop="receive_time"
-                    label="推送时间"
+                    prop="create_time"
+                    label="事件时间"
                     width="180">
             </el-table-column>
             <el-table-column
@@ -80,7 +80,6 @@
                     @current-change="currentPageChange"
                     layout="prev, pager, next, total"
                     :current-page="currentPage"
-                    :page-count="totalCount"
                     :page-size="pageSize"
                     :total="totalCount">
             </el-pagination>
@@ -93,31 +92,19 @@
             el: "#app",
             data: {
                 searchForm: {
-                    receive_time: [],
+                    create_time: [],
                 },
                 lists: [],
                 totalCount: 0,
                 pageSize: 10,
-                pageCount: 0,
                 currentPage: 1,
             },
             mounted: function () {
-                var that = this
-                this.searchForm.receive_time = [that.getDate(0), that.getDate(0)];
-
-                that.getList();
+                const today = '{$today}';
+                this.searchForm.create_time = [today, today];
+                this.getList();
             },
             methods: {
-                getDate: function (offset = 0) {
-                    const today = new Date();
-                    const targetDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
-
-                    const year = targetDate.getFullYear();
-                    const month = String(targetDate.getMonth() + 1).padStart(2, '0');
-                    const day = String(targetDate.getDate()).padStart(2, '0');
-
-                    return `${year}-${month}-${day}`;
-                },
                 // 搜索
                 search: function () {
                     this.currentPage = 1;
@@ -129,14 +116,19 @@
                     var data = {
                         page: this.currentPage,
                         _action: 'getList',
-                        receive_time: this.searchForm.receive_time,
+                    }
+                    if (this.searchForm.create_time && this.searchForm.create_time.length) {
+                        data.create_time = this.searchForm.create_time;
                     }
                     this.httpGet("/wechat/open.WxcallbackAdmin/biz", data, function (res) {
+                        if (!res.status) {
+                            that.$message.error(res.msg);
+                            return;
+                        }
                         that.lists = res.data.items
                         that.totalCount = res.data.total_items
                         that.currentPage = res.data.page
                         that.pageSize = res.data.limit
-                        that.pageCount = res.data.total_pages
                     })
                 },
                 currentPageChange: function (e) {

@@ -5,14 +5,14 @@
 
 namespace app\wechat\controller\open;
 
+use think\facade\Log;
+use think\Request;
+use Throwable;
 use app\common\controller\AdminController;
 use app\wechat\libs\utils\RequestUtils;
 use app\wechat\model\open\OpenWxcallbackBiz;
 use app\wechat\model\open\OpenWxcallbackComponent;
 use app\wechat\service\OpenService;
-use think\facade\Log;
-use think\Request;
-use Throwable;
 
 /**
  * 回调消息管理
@@ -74,31 +74,51 @@ class WxcallbackAdmin extends AdminController
         return view('component');
     }
 
-    function biz(){
-        $action = input('_action', '', 'trim');
-        if ($action == 'getList') {
-            //获取列表信息
-            $receive_time = input('receive_time', '');
-            $page = input('page', 1);
-            $page_size = input('page_size', 10);
-
-            $where = [];
-            if ($receive_time && count($receive_time) == 2) {
-                $where[] = ['receive_time', 'BETWEEN', [strtotime($receive_time[0]), strtotime($receive_time[1])+24*60*60-1]];
-            }
-            $model = new OpenWxcallbackBiz();
-            $lists = $model->where($where)->order('id', 'DESC')->page($page, $page_size)->select();
-            foreach ($lists as &$item){
-                $item['receive_time'] = date('Y-m-d H:i', $item['receive_time']);
-            }
-            $total_items = $model->where($where)->count();
-            return self::returnSuccessJson([
-                'items' => $lists,
-                'total_items' => $total_items,
-                'page' => intval($page),
-                'limit' => intval($page_size),
-            ]);
+    /**
+     * 按微信侧事件时间查询消息与事件推送日志。
+     *
+     * @param Request $request 请求对象
+     * @return \think\response\Json|\think\response\View
+     * @throws \think\db\exception\DbException
+     */
+    public function biz(Request $request)
+    {
+        if ($request->param('_action') !== 'getList') {
+            return view('biz', ['today' => date('Y-m-d')]);
         }
-        return view('biz');
+
+        $range = $request->param('create_time');
+        $where = [];
+        if ($range !== null) {
+            if (!is_array($range) || array_keys($range) !== [0, 1]) {
+                return self::returnErrorJson('请选择完整的事件时间范围');
+            }
+            foreach ($range as $value) {
+                if (!is_string($value) || !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $value, $parts)
+                    || !checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
+                    return self::returnErrorJson('事件日期无效，请使用 YYYY-MM-DD 格式');
+                }
+            }
+            if ($range[0] > $range[1]) {
+                return self::returnErrorJson('开始日期不能晚于结束日期');
+            }
+            $where[] = ['create_time', '>=', strtotime($range[0])];
+            $where[] = ['create_time', '<', strtotime($range[1] . ' +1 day')];
+        }
+
+        $page = max(1, (int) $request->param('page', 1));
+        $pageSize = max(1, (int) $request->param('page_size', 10));
+        $model = new OpenWxcallbackBiz();
+        $items = $model->where($where)->order('id', 'DESC')->page($page, $pageSize)->select();
+        foreach ($items as $item) {
+            $item->setDateFormat('Y-m-d H:i');
+        }
+
+        return self::returnSuccessJson([
+            'items' => $items,
+            'total_items' => $model->where($where)->count(),
+            'page' => $page,
+            'limit' => $pageSize,
+        ]);
     }
 }
