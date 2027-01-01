@@ -241,3 +241,31 @@ php think wechat:start-push-ticket
 ![补交资质](docs/category-edit.png)
 
 在主应用 `tp6/` 运行 `php app/wechat/tests/MiniProgramCategoryTest.php`。配套主仓库另提供 `php tests/wechat_category_admin_test.php` 和 `node tests/wechat_category_view_test.cjs`，浏览器测试依赖 Chrome 和 playwright-core。测试及截图使用模拟数据。
+
+### 授权小程序批量发布版本
+
+在「微信第三方平台 → 授权账号 → 小程序」进入「批量发布版本」。仅处理授权中的小程序，按本地授权信息检查权限集 18。若账号缺少权限，先同步账号详情，再核对实际微信授权。
+
+#### 部署与授权
+
+在主项目的 tp6/ 目录运行以下命令，确认预览的变更符合预期后再执行同步。无需新增数据表、配置项或队列进程。
+
+```sh
+php think module:menu-sync wechat --dry-run
+php think module:menu-sync wechat
+```
+
+为已有授权账号列表权限的角色分配 wechat/open.MiniProgramBatchReleaseAdmin 下的节点。只读角色授予 index、candidates、check。允许发布的角色再授予 release。原有单个版本管理的授权独立保留，配置只读角色时还需核对其原有权限。
+
+#### 使用与异常处理
+
+1. 默认查询近 7 个自然日的 weapp_audit_success，按微信事件时间去重。日志可能被清理或漏推，可改选全部授权小程序，或每行粘贴一个 APPID 后识别名单。
+2. 点击检查版本。浏览器最多同时检查 3 个账号，直接查询微信。筛选目标审核版本后全选，隐藏项自动取消勾选。首次发布需单独勾选。同版本号不同代码请在原有单个版本管理中人工核实。
+3. 核对分组数量后确认一次。每次发送一个发布请求，服务器复查账号、审核单、审核版本、原线上版本。微信发布接口不能指定审核单，执行期间请避免对同一账号再次提审、发布或回退。
+4. 保留工作台页面。暂停、停止或关闭页面均不能撤销已发出的请求。浏览器超时后服务端可能仍在执行。页面关闭不保存队列，重新进入需重新检查。账号操作日志的来源标识为 wechat_batch_release。
+5. 失败项可复制或重新检查后再次确认。待确认项先复查线上版本，勿直接重发。线上版本与目标相同只表示已上线。微信已确认成功但刷新失败时，可打开单个版本管理刷新缓存。
+6. 回退功能前先停止后续发布、核对在途项、撤回批量权限，再回退模块代码。已上线版本需按账号单独评估回退。
+
+#### 离线验证
+
+从 tp6/ 运行 `php app/wechat/tests/MiniProgramBatchReleaseTest.php`。发布测试使用模拟客户端，名单测试使用 PDO SQLite 内存库。另运行 `php app/wechat/tests/MiniProgramCategoryTest.php` 和 `php app/wechat/tests/OpenAgencyManagementTest.php` 回归现有接口。上线前在测试账号上核对真实首次发布响应、权限集及缓存刷新结果。

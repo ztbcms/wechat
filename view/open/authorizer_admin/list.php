@@ -26,6 +26,8 @@
                 <el-form-item label="">
                     <el-button type="primary" @click="search">查询</el-button>
                     <el-button type="success" @click="handleBatchSyncAuthorizerInfo">批量拉取授权用户</el-button>
+                    <el-button v-if="searchForm.account_type === '1' && batchReleaseUrl" type="primary"
+                               @click="openNewIframeByUrl('批量发布版本', batchReleaseUrl)">批量发布版本</el-button>
                 </el-form-item>
             </el-form>
         </div>
@@ -184,6 +186,7 @@
                     name: '',
                     account_type: '1',
                 },
+                batchReleaseUrl: '',
                 categoryUrl: '',
                 xpayUrl: '',
                 lists: [],
@@ -212,6 +215,7 @@
                         account_type: this.searchForm.account_type,
                     }
                     this.httpGet("/wechat/open.AuthorizerAdmin/list", data, function (res) {
+                        that.batchReleaseUrl = res.data.batch_release_url
                         that.categoryUrl = res.data.category_url
                         that.xpayUrl = res.data.xpay_url
                         that.lists = res.data.items

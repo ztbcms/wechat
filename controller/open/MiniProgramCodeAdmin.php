@@ -9,8 +9,10 @@ use app\common\controller\AdminController;
 use app\common\service\kv\KV;
 use app\wechat\libs\open\CacheKeyBuilder;
 use app\wechat\libs\utils\RequestUtils;
+use app\wechat\service\open\MiniProgramVersionService;
 use app\wechat\service\OpenService;
 use InvalidArgumentException;
+use Throwable;
 use think\Request;
 
 /**
@@ -42,62 +44,12 @@ class MiniProgramCodeAdmin extends AdminController
             $openService = OpenService::getInstnace();
             $miniProgramAgency = $openService->miniProgramAgency($authorizer_appid);
 
-            $resp1 = $miniProgramAgency->getVersionInfo();
-            if (!RequestUtils::isRquestSuccessed($resp1)) {
-                return self::returnErrorJson(RequestUtils::buildErrorMsg($resp1));
+            try {
+                $versions = new MiniProgramVersionService($miniProgramAgency);
+                return self::returnSuccessJson($versions->refreshVersionCache($authorizer_appid, false));
+            } catch (Throwable $e) {
+                return self::returnErrorJson('版本查询失败，请重试' . ($e->getCode() ? '（' . $e->getCode() . '）' : ''));
             }
-            // 体验版信息
-            $exp_info = null;
-            if (isset($resp1['exp_info'])) {
-                $exp_info = [
-                    'time' => date('Y-m-d H:i', $resp1['exp_info']['exp_time']),
-                    'version' => $resp1['exp_info']['exp_version'],
-                    'desc' => $resp1['exp_info']['exp_desc'],
-                ];
-            }
-            // 线上版信息
-            $release_info = null;
-            if (isset($resp1['release_info'])) {
-                // 有线上版本才获取 visit_status
-                $resp2 = $miniProgramAgency->getVisitStatus();
-                if (!RequestUtils::isRquestSuccessed($resp2)) {
-                    return self::returnErrorJson(RequestUtils::buildErrorMsg($resp2));
-                }
-                $release_info = [
-                    'time' => date('Y-m-d H:i', $resp1['release_info']['release_time']),
-                    'version' => $resp1['release_info']['release_version'],
-                    'desc' => $resp1['release_info']['release_desc'],
-                    // 小程序服务状态  0表示已暂停服务（包含主动暂停服务违规被暂停服务）。1表示未暂停服务。
-                    'visit_status' => $resp2['status'],
-                ];
-            }
-            // 审核版本信息
-            $audit_info = null;
-            $resp2 = $miniProgramAgency->getLatestAuditStatus();
-            if (!RequestUtils::isRquestSuccessed($resp2)) {
-                // 没有审核版本
-                if ($resp2['errcode'] !== 85058) {
-                    return self::returnErrorJson(RequestUtils::buildErrorMsg($resp2));
-                }
-            } else {
-                $audit_info = [
-                    'auditid' => $resp2['auditid'], // 最新的审核id
-                    'status' => $resp2['status'], // 审核状态
-                    'reason' => $resp2['reason'] ?? '', // 当审核被拒绝时，返回的拒绝原因
-                    'screenshot' => $resp2['screenshot'] ?? '',// 当审核被拒绝时，会返回审核失败的小程序截图示例。用 竖线I 分隔的 media_id 的列表，可通过获取永久素材接口拉取截图内容
-                    'user_version' => $resp2['user_version'], // 审核版本
-                    'user_desc' => $resp2['user_desc'], // 版本描述
-                    'submit_audit_time' => date('Y-m-d H:i', $resp2['submit_audit_time']),  // 时间戳，提交审核的时间
-                ];
-            }
-            $ret = [
-                'exp_info' => $exp_info,
-                'release_info' => $release_info,
-                'audit_info' => $audit_info,
-            ];
-            // 缓存数据
-            KV::setKv(CacheKeyBuilder::makeVersionInfo($authorizer_appid), json_encode($ret));
-            return self::returnSuccessJson($ret);
         }
         // 查询体验二维码
         if ($action == 'getTrialQRCode') {
