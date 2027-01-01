@@ -10,6 +10,7 @@ use app\common\controller\AdminController;
 use app\wechat\model\open\OpenAuthorizer;
 use app\wechat\service\open\MiniProgramBatchReleaseService;
 use app\wechat\service\open\MiniProgramReleaseCandidates;
+use app\wechat\service\open\MiniProgramVersionException;
 use app\wechat\service\OpenService;
 use InvalidArgumentException;
 use Throwable;
@@ -21,56 +22,36 @@ class MiniProgramBatchReleaseAdmin extends AdminController
     private const CONTROLLER = 'open.miniprogrambatchreleaseadmin';
 
     /**
-     * @param string $action 当前操作
-     * @return bool
-     */
-    private function allowed(string $action): bool
-    {
-        $user = AdminUserService::getInstance();
-        return $user->hasPermission('wechat', self::CONTROLLER, 'index')
-            && ($action === 'index' || $user->hasPermission('wechat', self::CONTROLLER, $action));
-    }
-
-    /**
-     * @param Request $request 页面请求
+     * 查看、名单和版本检查共用 index 权限，由 AdminAuth 校验当前动作。
+     * @param Request $request 工作台请求
      * @return Json|\think\response\View
      */
     public function index(Request $request)
     {
-        if (!$request->isGet() || !$this->allowed('index')) {
-            return self::returnErrorJson('无权访问', [], 403);
+        $action = $request->get('_action', '');
+        if ($action === '' && $request->isGet()) {
+            return view('index', [
+                'canRelease' => (int) AdminUserService::getInstance()->hasPermission('wechat', self::CONTROLLER, 'release'),
+                'today' => date('Y-m-d'),
+            ]);
         }
-        return view('index', [
-            'canRelease' => (int) $this->allowed('release'),
-            'today' => date('Y-m-d'),
-        ]);
-    }
-
-    /**
-     * @param Request $request 本地候选名单
-     * @return Json
-     */
-    public function candidates(Request $request): Json
-    {
-        if (!$request->isPost() || !$this->allowed('candidates')) {
-            return self::returnErrorJson('无权读取名单', [], 403);
+        if (!$request->isPost()) {
+            return self::returnErrorJson('请使用 POST 请求查询名单或检查版本');
+        }
+        if ($action === 'check') {
+            return $this->handleAccount($request, 'check');
+        }
+        if ($action !== 'candidates') {
+            return self::returnErrorJson('未知查询操作');
         }
         try {
             return self::returnSuccessJson(MiniProgramReleaseCandidates::candidates($request->post()));
         } catch (InvalidArgumentException $e) {
             return self::returnErrorJson($e->getMessage());
         } catch (Throwable $e) {
+            MiniProgramVersionException::report('candidates', '', $e);
             return self::returnErrorJson('读取授权名单失败，请重试');
         }
-    }
-
-    /**
-     * @param Request $request 单个 APPID
-     * @return Json
-     */
-    public function check(Request $request): Json
-    {
-        return $this->handleAccount($request, 'check');
     }
 
     /**
@@ -79,6 +60,12 @@ class MiniProgramBatchReleaseAdmin extends AdminController
      */
     public function release(Request $request): Json
     {
+        if (!$request->isPost()) {
+            return self::returnErrorJson('请使用 POST 请求发布');
+        }
+        if (!AdminUserService::getInstance()->hasPermission('wechat', self::CONTROLLER, 'index')) {
+            return self::returnErrorJson('无权访问批量发布工作台', [], 403);
+        }
         return $this->handleAccount($request, 'release');
     }
 
@@ -89,21 +76,19 @@ class MiniProgramBatchReleaseAdmin extends AdminController
      */
     private function handleAccount(Request $request, string $action): Json
     {
-        if (!$request->isPost() || !$this->allowed($action)) {
-            return self::returnErrorJson('无权执行该操作', [], 403);
-        }
         $input = $request->post('', [], null);
-        $appid = $input['authorizer_appid'] ?? null;
-        if (!is_string($appid) || trim($appid) === '') {
+        $appid = is_string($input['authorizer_appid'] ?? null) ? trim($input['authorizer_appid']) : '';
+        if ($appid === '') {
             return self::returnErrorJson('请提供 APPID');
         }
         if ($action === 'release') {
             foreach (['expected_auditid', 'expected_audit_version', 'expected_release_version'] as $key) {
-                if (!is_string($input[$key] ?? null) || ($key !== 'expected_release_version' && !trim($input[$key]))) {
+                if (!is_string($input[$key] ?? null) || ($key !== 'expected_release_version' && trim($input[$key]) === '')) {
                     return self::returnErrorJson('缺少确认版本，请重新检查');
                 }
             }
         }
+        $stage = 'account';
         try {
             $account = OpenAuthorizer::getByAuthorizerAppid($appid);
             $reason = MiniProgramReleaseCandidates::invalidReason($account);
@@ -112,12 +97,18 @@ class MiniProgramBatchReleaseAdmin extends AdminController
                     ? ['release_status' => 'skipped', 'reason' => $reason, 'cache_status' => 'not_attempted']
                     : ['check_status' => 'invalid_account', 'can_release' => false, 'check_message' => $reason];
             } else {
+                $stage = 'init_client';
                 $agency = OpenService::getInstnace()->miniProgramAgency($account->authorizer_appid);
                 $service = new MiniProgramBatchReleaseService($agency);
-                $data = $action === 'release' ? $service->releaseOne($appid, $input) : $service->checkVersion();
+                $stage = $action;
+                $data = $action === 'release' ? $service->releaseOne($appid, $input) : $service->checkVersion($appid);
             }
         } catch (Throwable $e) {
-            return self::returnErrorJson('账号复查失败，请同步授权信息后重试');
+            MiniProgramVersionException::report($stage, $appid, $e);
+            if ($stage !== 'release') {
+                return self::returnErrorJson('账号或微信服务异常，请稍后重试');
+            }
+            $data = ['release_status' => 'unknown', 'reason' => '发布结果异常，请复查线上版本'];
         }
         if ($action === 'release' && $account) {
             $this->logRelease($account, $input, $data);
@@ -141,7 +132,7 @@ class MiniProgramBatchReleaseAdmin extends AdminController
                 'content' => sprintf(
                     '批量发布 %s %s → %s 审核单 %s %s %s 微信码 %s',
                     $account->authorizer_appid,
-                    $input['expected_release_version'] ?: '首次',
+                    $input['expected_release_version'] === '' ? '首次' : $input['expected_release_version'],
                     $input['expected_audit_version'],
                     $input['expected_auditid'],
                     $data['release_status'],

@@ -219,21 +219,7 @@ return [
                         "route"  => "wechat/open.MiniProgramBatchReleaseAdmin/index",
                         "type"   => 1,
                         "status" => 0,
-                        "name"   => "小程序批量发布 · 查看工作台",
-                        "remark" => "",
-                    ],
-                    [
-                        "route"  => "wechat/open.MiniProgramBatchReleaseAdmin/candidates",
-                        "type"   => 1,
-                        "status" => 0,
-                        "name"   => "小程序批量发布 · 获取名单",
-                        "remark" => "",
-                    ],
-                    [
-                        "route"  => "wechat/open.MiniProgramBatchReleaseAdmin/check",
-                        "type"   => 1,
-                        "status" => 0,
-                        "name"   => "小程序批量发布 · 实时检查",
+                        "name"   => "小程序批量发布 · 查看与检查",
                         "remark" => "",
                     ],
                     [

@@ -9,6 +9,7 @@ use app\common\controller\AdminController;
 use app\common\service\kv\KV;
 use app\wechat\libs\open\CacheKeyBuilder;
 use app\wechat\libs\utils\RequestUtils;
+use app\wechat\service\open\MiniProgramVersionException;
 use app\wechat\service\open\MiniProgramVersionService;
 use app\wechat\service\OpenService;
 use InvalidArgumentException;
@@ -40,15 +41,20 @@ class MiniProgramCodeAdmin extends AdminController
         $action = input('_action', '', 'trim');
         // 查询版本信息
         if ($action == 'getVersionInfo') {
-            $authorizer_appid = input('authorizer_appid', '');
-            $openService = OpenService::getInstnace();
-            $miniProgramAgency = $openService->miniProgramAgency($authorizer_appid);
-
+            $appid = $request->param('authorizer_appid', '');
+            if (!is_string($appid) || trim($appid) === '') {
+                return self::returnErrorJson('请提供 APPID');
+            }
+            $appid = trim($appid);
             try {
-                $versions = new MiniProgramVersionService($miniProgramAgency);
-                return self::returnSuccessJson($versions->refreshVersionCache($authorizer_appid, false));
+                $agency = OpenService::getInstnace()->miniProgramAgency($appid);
+                $versions = new MiniProgramVersionService($agency);
+                return self::returnSuccessJson($versions->refreshVersionCache($appid, false));
+            } catch (MiniProgramVersionException $e) {
+                return self::returnErrorJson($e->getMessage());
             } catch (Throwable $e) {
-                return self::returnErrorJson('版本查询失败，请重试' . ($e->getCode() ? '（' . $e->getCode() . '）' : ''));
+                MiniProgramVersionException::report('get_version_info', $appid, $e);
+                return self::returnErrorJson('版本查询异常，请稍后重试');
             }
         }
         // 查询体验二维码

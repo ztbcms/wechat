@@ -4,8 +4,7 @@ namespace app\wechat\service\open;
 
 use app\common\service\kv\KV;
 use app\wechat\libs\open\CacheKeyBuilder;
-use app\wechat\libs\utils\RequestUtils;
-use RuntimeException;
+use Throwable;
 
 /** 单个版本页与批量检查共用的微信实时版本查询。 */
 class MiniProgramVersionService
@@ -22,17 +21,40 @@ class MiniProgramVersionService
     }
 
     /**
+     * 兼容微信返回的整数及整数字符串，不把空值或 false 转为成功。
+     * @param mixed $value 微信错误码
+     * @return int|null
+     */
+    public static function errorCode($value): ?int
+    {
+        if (is_int($value) || (is_string($value) && (string) (int) $value === $value)) {
+            return (int) $value;
+        }
+        return null;
+    }
+
+    /**
      * 只接受可识别的微信响应，避免把空响应视为无线上版本。
      * @param mixed $response
      * @return array
-     * @throws RuntimeException
+     * @throws MiniProgramVersionException
      */
     private function response($response): array
     {
-        if (!is_array($response) || !$response || !RequestUtils::isRquestSuccessed($response)
-            || (array_key_exists('errcode', $response) && !in_array($response['errcode'], [0, '0'], true))) {
-            $code = is_array($response) ? (int) ($response['errcode'] ?? 0) : 0;
-            throw new RuntimeException('微信查询失败', $code);
+        if (!is_array($response) || !$response) {
+            throw new MiniProgramVersionException('微信查询响应为空或格式异常');
+        }
+        foreach (['errcode' => 'errmsg', 'ret' => 'err_msg'] as $key => $message) {
+            if (!array_key_exists($key, $response)) {
+                continue;
+            }
+            $code = self::errorCode($response[$key]);
+            if ($code === null) {
+                throw new MiniProgramVersionException('微信响应错误码异常');
+            }
+            if ($code !== 0) {
+                throw MiniProgramVersionException::wechat($code, $response[$message] ?? '');
+            }
         }
         return $response;
     }
@@ -40,26 +62,35 @@ class MiniProgramVersionService
     /**
      * 批量检查不查服务状态，不覆盖完整缓存。
      * @return array
-     * @throws RuntimeException
+     * @throws MiniProgramVersionException
      */
     public function getReleaseAndAuditInfo(): array
     {
         $versions = $this->response($this->agency->getVersionInfo());
-        if (!isset($versions['release_info']) && !isset($versions['exp_info'])
-            && !in_array($versions['errcode'] ?? null, [0, '0'], true)) {
-            throw new RuntimeException('版本响应异常');
+        if (!isset($versions['release_info']) && !isset($versions['exp_info']['exp_version'])
+            && !isset($versions['errcode'])) {
+            throw new MiniProgramVersionException('版本响应异常');
         }
         $audit = $this->agency->getLatestAuditStatus();
         return [
             'versions' => $versions,
-            'audit' => (string) ($audit['errcode'] ?? '') === '85058' ? null : $this->response($audit),
+            'audit' => self::errorCode($audit['errcode'] ?? null) === 85058 ? null : $this->response($audit),
         ];
+    }
+
+    /**
+     * @param mixed $time 可缺省的微信时间戳
+     * @return string
+     */
+    private function formatTime($time): string
+    {
+        return is_numeric($time) && $time > 0 ? date('Y-m-d H:i', (int) $time) : '—';
     }
 
     /**
      * 保留版本管理页原有字段和时间格式。
      * @return array
-     * @throws RuntimeException
+     * @throws MiniProgramVersionException
      */
     public function getVersionInfo(): array
     {
@@ -71,11 +102,11 @@ class MiniProgramVersionService
             if ($item === null) {
                 continue;
             }
-            if (!isset($item[$prefix . '_time'], $item[$prefix . '_version'])) {
-                throw new RuntimeException('版本信息不完整');
+            if (!isset($item[$prefix . '_version'])) {
+                throw new MiniProgramVersionException('版本信息不完整');
             }
             $result[$key] = [
-                'time' => date('Y-m-d H:i', $item[$prefix . '_time']),
+                'time' => $this->formatTime($item[$prefix . '_time'] ?? null),
                 'version' => $item[$prefix . '_version'],
                 'desc' => $item[$prefix . '_desc'] ?? '',
             ];
@@ -83,14 +114,14 @@ class MiniProgramVersionService
         if ($result['release_info']) {
             $visit = $this->response($this->agency->getVisitStatus());
             if (!isset($visit['status'])) {
-                throw new RuntimeException('服务状态缺失');
+                throw new MiniProgramVersionException('服务状态缺失');
             }
             $result['release_info']['visit_status'] = $visit['status'];
         }
         $audit = $data['audit'];
         if ($audit !== null) {
-            if (!isset($audit['auditid'], $audit['status'], $audit['user_version'], $audit['submit_audit_time'])) {
-                throw new RuntimeException('审核信息不完整');
+            if (!isset($audit['auditid'], $audit['status'], $audit['user_version'])) {
+                throw new MiniProgramVersionException('审核信息不完整');
             }
             $result['audit_info'] = [
                 'auditid' => $audit['auditid'],
@@ -99,7 +130,7 @@ class MiniProgramVersionService
                 'screenshot' => $audit['screenshot'] ?? '',
                 'user_version' => $audit['user_version'],
                 'user_desc' => $audit['user_desc'] ?? '',
-                'submit_audit_time' => date('Y-m-d H:i', $audit['submit_audit_time']),
+                'submit_audit_time' => $this->formatTime($audit['submit_audit_time'] ?? null),
             ];
         }
         return $result;
@@ -110,7 +141,7 @@ class MiniProgramVersionService
      * @param string $appid 授权账号
      * @param bool $requireWrite 是否向调用方报告缓存失败
      * @return array
-     * @throws RuntimeException
+     * @throws MiniProgramVersionException
      */
     public function refreshVersionCache(string $appid, bool $requireWrite = true): array
     {
@@ -118,11 +149,12 @@ class MiniProgramVersionService
         $json = json_encode($info);
         try {
             $saved = $json !== false && KV::setKv(CacheKeyBuilder::makeVersionInfo($appid), $json);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
+            MiniProgramVersionException::report('write_cache', $appid, $e);
             $saved = false;
         }
         if (!$saved && $requireWrite) {
-            throw new RuntimeException('版本缓存写入失败');
+            throw new MiniProgramVersionException('版本缓存写入失败');
         }
         return $info;
     }

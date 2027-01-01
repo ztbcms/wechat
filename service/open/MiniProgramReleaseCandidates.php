@@ -63,12 +63,7 @@ class MiniProgramReleaseCandidates
         if ((int) $account->authorization_status !== OpenAuthorizer::AUTHORIZATION_STATUS_YES) {
             return '已取消授权';
         }
-        foreach ($account->authorization_info['func_info'] ?? [] as $scope) {
-            if ((int) ($scope['funcscope_category']['id'] ?? 0) === 18) {
-                return '';
-            }
-        }
-        return '缺少微信权限集 18，请同步账号详情并核对授权';
+        return '';
     }
 
     /**
@@ -82,7 +77,7 @@ class MiniProgramReleaseCandidates
         $source = $input['source'] ?? '';
         $lines = $events = [];
         $duplicates = 0;
-        $query = OpenAuthorizer::field('authorizer_appid,name,account_type,authorization_status,authorization_info');
+        $query = OpenAuthorizer::field('authorizer_appid,name,account_type,authorization_status');
         if ($source === 'all') {
             $query->where('account_type', OpenAuthorizer::ACCOUNT_TYPE_MINI_PROGRAM)
                 ->where('authorization_status', OpenAuthorizer::AUTHORIZATION_STATUS_YES)->order('id', 'desc');
@@ -106,6 +101,9 @@ class MiniProgramReleaseCandidates
                 ->select();
             foreach ($records as $record) {
                 $events[$record->authorizer_appid] = date('Y-m-d H:i:s', $record->last_event_time);
+            }
+            if (!$events) {
+                return ['items' => [], 'total' => 0, 'valid_count' => 0, 'invalid_count' => 0, 'duplicate_count' => 0];
             }
             $query->whereIn('authorizer_appid', array_keys($events));
         } else {

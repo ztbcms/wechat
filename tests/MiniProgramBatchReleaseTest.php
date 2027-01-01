@@ -9,6 +9,7 @@ use app\wechat\libs\open\CacheKeyBuilder;
 use app\wechat\service\open\MiniProgramAgency;
 use app\wechat\service\open\MiniProgramBatchReleaseService;
 use app\wechat\service\open\MiniProgramReleaseCandidates;
+use app\wechat\service\open\MiniProgramVersionException;
 use app\wechat\service\open\MiniProgramVersionService;
 
 if (PHP_SAPI !== 'cli') {
@@ -38,7 +39,7 @@ class BatchReleaseFakeAgency extends MiniProgramAgency
         'auditid' => '9007199254740993', 'user_version' => '1.3.0', 'status' => 0, 'submit_audit_time' => 1700000000,
     ];
 
-    /** @var array 版本响应 */
+    /** @var array|null 版本响应，null 模拟传输异常 */
     public $versions = [
         'release_info' => ['release_version' => '1.2.0', 'release_time' => 1700000000],
         'exp_info' => ['exp_version' => '1.4.0', 'exp_time' => 1700000000],
@@ -61,6 +62,9 @@ class BatchReleaseFakeAgency extends MiniProgramAgency
     /** @return array 版本信息 */
     public function getVersionInfo()
     {
+        if ($this->versions === null) {
+            throw new RuntimeException('https://example.invalid/?access_token=fixture_secret');
+        }
         return $this->versions;
     }
 
@@ -112,6 +116,8 @@ class BatchReleaseFakeVersions extends MiniProgramVersionService
     }
 }
 
+$app = new App(dirname(__DIR__, 3));
+$app->initialize();
 $agency = new BatchReleaseFakeAgency();
 $versions = new BatchReleaseFakeVersions($agency);
 $service = new MiniProgramBatchReleaseService($agency, $versions);
@@ -124,7 +130,7 @@ $expected = [
 ];
 foreach (['ready', 'rejected', 'reviewing', 'withdrawn', 'delayed', 'other_status'] as $status => $label) {
     $agency->audit['status'] = (string) $status;
-    $check = $service->checkVersion();
+    $check = $service->checkVersion('wx1');
     checkRelease($check['check_status'] === $label && $check['can_release'] === ($status === 0), $label);
 }
 foreach ([
@@ -138,7 +144,7 @@ foreach ([
     [['release_info' => null], $audit, 'query_failed'],
     [['release_info' => []], $audit, 'incomplete'],
 ] as [$agency->versions, $agency->audit, $state]) {
-    checkRelease($service->checkVersion()['check_status'] === $state, $state);
+    checkRelease($service->checkVersion('wx1')['check_status'] === $state, $state);
     checkRelease($service->releaseOne('wx1', $expected)['release_status'] !== 'success', $state);
 }
 $agency->versions = $online;
@@ -147,7 +153,7 @@ foreach (array_keys($expected) as $key) {
     checkRelease($service->releaseOne('wx1', [$key => '变更'] + $expected)['release_status'] === 'skipped', $key);
 }
 unset($agency->versions['release_info']);
-checkRelease($service->checkVersion()['check_status'] === 'first_release', '首次发布');
+checkRelease($service->checkVersion('wx1')['check_status'] === 'first_release', '首次发布');
 checkRelease($service->releaseOne('wx1', $expected)['release_status'] === 'skipped', '首次发布不能沿用旧快照');
 checkRelease(!$agency->calls && !$agency->visits, '只读预检不发布、不查询服务状态');
 $first = ['expected_release_version' => ''] + $expected;
@@ -157,9 +163,42 @@ $full = $versions->getVersionInfo();
 checkRelease($full['release_info']['visit_status'] === 1 && $full['exp_info']['version'] === '1.4.0'
     && $full['audit_info']['auditid'] === $audit['auditid'], '单个版本管理完整快照');
 
+$agency->versions = ['errcode' => 61003, 'errmsg' => 'api unauthorized'];
+try {
+    $versions->getVersionInfo();
+    throw new RuntimeException('应返回微信业务错误');
+} catch (MiniProgramVersionException $e) {
+    checkRelease($e->getCode() === 61003 && strpos($e->getMessage(), 'api unauthorized') !== false, '单页错误');
+}
+$check = $service->checkVersion('wx1');
+checkRelease($check['wechat_errcode'] === 61003 && strpos($check['check_message'], 'api unauthorized') !== false, '预检错误');
+$agency->versions = null;
+$check = $service->checkVersion('wx1');
+checkRelease(!$check['can_release'] && strpos(json_encode($check), 'fixture_secret') === false, '底层异常脱敏');
+checkRelease(strpos(json_encode(trace()), 'fixture_secret') === false, '日志脱敏');
+$agency->versions = $online;
+unset($agency->versions['exp_info']['exp_time'], $agency->versions['release_info']['release_time']);
+unset($agency->audit['submit_audit_time']);
+$partial = $versions->getVersionInfo();
+checkRelease($partial['exp_info']['time'] === '—' && $partial['release_info']['time'] === '—'
+    && $partial['audit_info']['submit_audit_time'] === '—', '缺少展示时间不影响版本管理');
+$agency->audit = ['auditid' => '0', 'user_version' => '0'] + $audit;
+$zero = $service->checkVersion('wx1');
+checkRelease($zero['can_release'] && $zero['auditid'] === '0' && $zero['audit_version'] === '0', '保留字符串零');
+$agency->versions = $online;
+$agency->audit = $audit;
+$agency->response = ['errcode' => 85019, 'errmsg' => 'review pending'];
+$failure = $service->releaseOne('wx1', $expected);
+checkRelease(strpos($failure['reason'], 'review pending') !== false && $failure['wechat_errcode'] === 85019, '发布原因');
+$agency->response['errmsg'] = 'https://example.invalid/?access_token=fixture_secret';
+checkRelease(strpos($service->releaseOne('wx1', $expected)['reason'], 'fixture_secret') === false, '微信错误脱敏');
+
 foreach ([
     [null, '', 'unknown', 'not_attempted'],
     [[], '', 'unknown', 'not_attempted'],
+    [['errcode' => false], '', 'unknown', 'not_attempted'],
+    [['errcode' => 'bad'], '', 'unknown', 'not_attempted'],
+    [['errcode' => '0'], '1.3.0', 'success', 'updated'],
     [['errcode' => 61003], '', 'failed', 'not_attempted'],
     [['errcode' => 0], '', 'success', 'failed'],
     [['errcode' => 0], '1.2.0', 'success', 'pending'],
@@ -178,8 +217,6 @@ if (!extension_loaded('pdo_sqlite')) {
     echo "缺少 pdo_sqlite，跳过内存名单测试\n";
     exit(0);
 }
-$app = new App(dirname(__DIR__, 3));
-$app->initialize();
 $app->config->set([
     'default' => 'release_test',
     'connections' => ['release_test' => ['type' => 'sqlite', 'database' => ':memory:', 'prefix' => '']],
@@ -198,9 +235,11 @@ foreach (range(1, 63) as $i) {
     ]);
 }
 $manual = MiniProgramReleaseCandidates::candidates(['source' => 'manual', 'appids' => "wx2\nwx2\nwx61\nwx62\nwx63\nwx64"]);
-checkRelease($manual['valid_count'] === 1 && $manual['invalid_count'] === 4 && $manual['duplicate_count'] === 1, '账号校验');
+checkRelease($manual['items'][3]['valid'] && $manual['items'][3]['authorizer_appid'] === 'wx63',
+    '本地权限集快照不作为拦截条件');
+checkRelease($manual['valid_count'] === 2 && $manual['invalid_count'] === 3 && $manual['duplicate_count'] === 1, '账号校验');
 $all = MiniProgramReleaseCandidates::candidates(['source' => 'all']);
-checkRelease($all['valid_count'] === 60 && $all['total'] === 61, '跨页读取授权中小程序');
+checkRelease($all['valid_count'] === 61 && $all['total'] === 61, '跨页读取授权中小程序');
 $day = '2026-12-31';
 foreach ([['wx1', 0], ['wx1', 1], ['wx2', 86399], ['wx3', 86400], ['wx4', -1]] as [$appid, $seconds]) {
     Db::name('wechat_open_wxcallback_biz')->insert([
@@ -231,14 +270,14 @@ $key = CacheKeyBuilder::makeVersionInfo('wx1');
 $live = new MiniProgramBatchReleaseService($agency);
 $agency->response = ['errcode' => 0];
 $agency->versions = $online;
-$live->checkVersion();
+$live->checkVersion('wx1');
 checkRelease(Db::name('kv')->count() === 0, '精简查询不写缓存');
 $result = $live->releaseOne('wx1', $expected);
 checkRelease($result['cache_status'] === 'pending', '成功但线上版本暂未同步');
 $cached = KV::getKv($key);
 checkRelease(json_decode($cached, true) === $full, '缓存包含完整版本数据');
 $agency->versions['release_info']['release_version'] = '1.3.0';
-$live->checkVersion();
+$live->checkVersion('wx1');
 checkRelease(KV::getKv($key) === $cached, '预检保留已有快照');
 (new MiniProgramVersionService($agency))->refreshVersionCache('wx1');
 checkRelease(json_decode(KV::getKv($key), true)['release_info']['version'] === '1.3.0', '完整刷新覆盖旧版本');

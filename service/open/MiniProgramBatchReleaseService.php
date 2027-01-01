@@ -48,12 +48,10 @@ class MiniProgramBatchReleaseService
             $decision = ['query_failed', '审核状态异常'];
         } elseif ($status !== 0) {
             $decision = $states[$status] ?? ['other_status', '未知审核状态'];
-        } elseif (!trim($id) || !is_string($target) || trim($target) === '') {
+        } elseif (trim($id) === '' || !is_string($target) || trim($target) === '') {
             $decision = ['incomplete', '审核信息不完整'];
         } elseif (!array_key_exists('release_info', $versions)) {
-            $decision = (in_array($versions['errcode'] ?? null, [0, '0'], true)
-                || isset($versions['exp_info']['exp_version']))
-                ? ['first_release', '首次发布'] : ['query_failed', '无法判断线上版本'];
+            $decision = ['first_release', '首次发布'];
         } elseif (!is_string($online) || trim($online) === '') {
             $decision = ['incomplete', '线上版本信息不完整'];
         } else {
@@ -62,7 +60,7 @@ class MiniProgramBatchReleaseService
         return [
             'release_version' => is_string($online) ? $online : null,
             'audit_version' => is_string($target) ? $target : null,
-            'auditid' => $id ?: null,
+            'auditid' => $id === '' ? null : $id,
             'audit_status' => $status,
             'audit_desc' => $audit['user_desc'] ?? '',
             'submit_audit_time' => $audit['submit_audit_time'] ?? null,
@@ -73,19 +71,23 @@ class MiniProgramBatchReleaseService
     }
 
     /**
+     * @param string $appid 日志关联账号
      * @return array 实时预检结果
      */
-    public function checkVersion(): array
+    public function checkVersion(string $appid): array
     {
         try {
             $data = $this->versions->getReleaseAndAuditInfo();
             return self::evaluateReleaseEligibility($data['versions'], $data['audit']);
         } catch (Throwable $e) {
-            $code = (int) $e->getCode();
+            $business = $e instanceof MiniProgramVersionException;
+            if (!$business) {
+                MiniProgramVersionException::report('check_version', $appid, $e);
+            }
             return [
                 'check_status' => 'query_failed',
-                'check_message' => '微信查询失败' . ($code ? "（{$code}）" : ''),
-                'wechat_errcode' => $code ?: null,
+                'check_message' => $business ? $e->getMessage() : '版本查询异常，请稍后重试',
+                'wechat_errcode' => $business && $e->getCode() ? $e->getCode() : null,
                 'can_release' => false,
             ];
         }
@@ -99,7 +101,7 @@ class MiniProgramBatchReleaseService
      */
     public function releaseOne(string $appid, array $expected): array
     {
-        $check = $this->checkVersion();
+        $check = $this->checkVersion($appid);
         $result = [
             'authorizer_appid' => $appid,
             'release_status' => 'skipped',
@@ -125,18 +127,17 @@ class MiniProgramBatchReleaseService
         try {
             $response = $this->agency->release();
         } catch (Throwable $e) {
+            MiniProgramVersionException::report('release', $appid, $e);
             return $result;
         }
-        $code = $response['errcode'] ?? null;
-        if ((!is_int($code) && !(is_string($code) && preg_match('/^-?\d+$/D', $code)))
-            || (isset($response['ret']) && $response['ret'] !== 0)) {
+        $code = MiniProgramVersionService::errorCode($response['errcode'] ?? null);
+        if ($code === null) {
             return $result;
         }
-        $result['wechat_errcode'] = (int) $code;
-        if ((int) $code !== 0) {
+        $result['wechat_errcode'] = $code;
+        if ($code !== 0) {
             $result['release_status'] = 'failed';
-            $reason = (int) $code === 61003 ? '接口未授权，请同步账号并核对微信权限' : '微信拒绝发布';
-            $result['reason'] = $reason . '（' . $code . '）';
+            $result['reason'] = MiniProgramVersionException::wechat($code, $response['errmsg'] ?? '')->getMessage();
             return $result;
         }
         $result['release_status'] = 'success';
@@ -149,6 +150,7 @@ class MiniProgramBatchReleaseService
             $result['cache_status'] = $updated ? 'updated' : 'pending';
             $result['reason'] = $updated ? '线上版本已更新' : '已提交，线上版本待刷新';
         } catch (Throwable $e) {
+            MiniProgramVersionException::report('refresh_cache', $appid, $e);
             $result['cache_status'] = 'failed';
             $result['reason'] = '发布成功，缓存刷新失败';
         }

@@ -1,31 +1,122 @@
 <style>
-    #batch-release {color:#303133;font-size:14px;background:white;display:flex;flex-direction:column;
-        height:calc(100vh - 20px);min-height:565px;border:1px solid #ebeef5;border-radius:5px}
-    #batch-release .bar {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
-    #batch-release .head, #batch-release footer {padding:16px 20px;border-bottom:1px solid #ebeef5}
-    #batch-release footer {border-top:1px solid #ebeef5;border-bottom:0}
-    #batch-release .right {margin-left:auto}
-    #batch-release .steps {width:390px;max-width:100%;padding:10px 12px}
-    #batch-release .steps .el-step__title {white-space:nowrap;max-width:none;font-size:14px}
-    #batch-release h2 {font-size:19px;margin:5px 0 0}
-    #batch-release small {color:#737d8b;font-size:12px;display:block}
-    #batch-release .tools {padding:10px 20px}
-    #batch-release .scroll {flex:1;min-height:120px;overflow:auto}
-    #batch-release .form {padding:4px 20px 18px}
-    #batch-release .form>div {margin-bottom:12px}
-    #batch-release table {border-collapse:separate;border-spacing:0;width:100%;font-size:13px;text-align:left}
-    #batch-release th,#batch-release td {padding:11px 14px;border-bottom:1px solid #ebeef5;white-space:nowrap}
-    #batch-release th {position:sticky;top:0;background:#f4f7fb;z-index:2;color:#606b7c}
-    #batch-release .selected {background:#eff7ff}
-    #batch-release .active {background:#eaf4ff;color:#1673ca}
-    #batch-release tr:hover {background:#f5faff}
-    #batch-release .wrap {white-space:normal;overflow-wrap:anywhere;min-width:145px}
-    #batch-release .el-button+.el-button {margin-left:0}
-    #batch-release .el-progress {margin:10px 0}
-    #batch-release .el-dialog {max-width:95%;overflow-wrap:anywhere}
-    #batch-release .el-dialog__body {padding:8px 20px}
-    #batch-release .danger {color:#ca4545}
-    #batch-release .empty {text-align:center;color:#707b87;padding:28px}
+    #batch-release {
+        color: #303133;
+        font-size: 14px;
+        background: white;
+        display: flex;
+        flex-direction: column;
+        height: calc(100vh - 20px);
+        min-height: 565px;
+        border: 1px solid #ebeef5;
+        border-radius: 5px;
+    }
+    #batch-release .bar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    #batch-release .head,
+    #batch-release footer {
+        padding: 16px 20px;
+        border-bottom: 1px solid #ebeef5;
+    }
+    #batch-release footer {
+        border-top: 1px solid #ebeef5;
+        border-bottom: 0;
+    }
+    #batch-release .right {
+        margin-left: auto;
+    }
+    #batch-release .steps {
+        width: 390px;
+        max-width: 100%;
+        padding: 10px 12px;
+    }
+    #batch-release .steps .el-step__title {
+        white-space: nowrap;
+        max-width: none;
+        font-size: 14px;
+    }
+    #batch-release h2 {
+        font-size: 19px;
+        margin: 5px 0 0;
+    }
+    #batch-release small {
+        color: #737d8b;
+        font-size: 12px;
+        display: block;
+    }
+    #batch-release .tools {
+        padding: 10px 20px;
+    }
+    #batch-release .scroll {
+        flex: 1;
+        min-height: 120px;
+        overflow: auto;
+    }
+    #batch-release .form {
+        padding: 4px 20px 18px;
+    }
+    #batch-release .form > div {
+        margin-bottom: 12px;
+    }
+    #batch-release table {
+        border-collapse: separate;
+        border-spacing: 0;
+        width: 100%;
+        font-size: 13px;
+        text-align: left;
+    }
+    #batch-release th,
+    #batch-release td {
+        padding: 11px 14px;
+        border-bottom: 1px solid #ebeef5;
+        white-space: nowrap;
+    }
+    #batch-release th {
+        position: sticky;
+        top: 0;
+        background: #f4f7fb;
+        z-index: 2;
+        color: #606b7c;
+    }
+    #batch-release .selected {
+        background: #eff7ff;
+    }
+    #batch-release .active {
+        background: #eaf4ff;
+        color: #1673ca;
+    }
+    #batch-release tr:hover {
+        background: #f5faff;
+    }
+    #batch-release .wrap {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        min-width: 145px;
+    }
+    #batch-release .el-button + .el-button {
+        margin-left: 0;
+    }
+    #batch-release .el-progress {
+        margin: 10px 0;
+    }
+    #batch-release .el-dialog {
+        max-width: 95%;
+        overflow-wrap: anywhere;
+    }
+    #batch-release .el-dialog__body {
+        padding: 8px 20px;
+    }
+    #batch-release .danger {
+        color: #ca4545;
+    }
+    #batch-release .empty {
+        text-align: center;
+        color: #707b87;
+        padding: 28px;
+    }
 </style>
 <div id="batch-release" v-cloak>
     <div class="head bar">
@@ -83,15 +174,16 @@
     <template v-if="step===1">
         <div class="tools">
             <div class="bar">
-                <b>{{ retrying ? '失败项复查' : source==='event' ? dates.join(' 至 ') : source==='all' ? '全部小程序' : '手动名单' }}</b>
+                <b>{{ sourceTitle }}</b>
                 <el-button type="text" :disabled="busy" @click="back">{{ retrying?'返回原批次':'更换名单' }}</el-button>
                 <small class="right">{{ busy?'正在检查':'已检查' }}　{{ checked }} / {{ rows.length }}</small>
             </div>
             <el-progress v-if="busy" :percentage="Math.floor(checked*100/rows.length)"></el-progress>
             <div class="bar" v-else>
-                <el-button v-for="(num,label) in counts" :key="label" size="mini" :class="{active:filter===label}"
-                    @click="filter=label;clearHidden()">{{ label }} {{ num }}</el-button>
-                <el-select class="right" size="small" style="width:155px" v-model="version" @change="filter='全部';clearHidden()">
+                <el-button v-for="(num,group) in checkGroups" :key="group" size="mini"
+                    :class="{active: filter === group}"
+                    @click="filter=group;clearHidden()">{{ checkLabels[group] }} {{ num }}</el-button>
+                <el-select class="right" size="small" style="width:155px" v-model="version" @change="filter='all';clearHidden()">
                     <el-option label="全部审核版本" value=""></el-option>
                     <el-option v-for="v in versions" :key="v" :value="v" :label="v"></el-option>
                 </el-select>
@@ -101,7 +193,12 @@
             <table>
                 <thead><tr>
                     <th v-if="writable"><el-checkbox :value="allSelected" :disabled="busy||!regular.length" @change="selectReady"></el-checkbox></th>
-                    <th>小程序 / APPID</th><th>线上版本</th><th>审核版本</th><th>审核状态</th><th>检查结果</th><th>操作</th>
+                    <th>小程序 / APPID</th>
+                    <th>线上版本</th>
+                    <th>审核版本</th>
+                    <th>审核状态</th>
+                    <th>检查结果</th>
+                    <th>操作</th>
                 </tr></thead>
                 <tbody><tr v-for="r in visible" :key="r.authorizer_appid" :class="{selected:r.selected}">
                     <td v-if="writable"><el-checkbox v-model="r.selected" :disabled="busy||!r.can_release"></el-checkbox></td>
@@ -123,15 +220,19 @@
             <span v-else>当前角色仅可检查版本</span>
             <el-button type="text" v-if="errors.length" :disabled="busy" @click="inspectRows(errors)">重查异常</el-button>
             <el-button class="right" type="primary" size="small" v-if="writable" @click="confirming=true"
-                :disabled="busy||!chosen.length">确认批量发布（{{ chosen.length }}）</el-button>
+                :disabled="!canStartRelease">确认批量发布（{{ chosen.length }}）</el-button>
         </footer>
     </template>
     <template v-if="step===2">
         <div class="tools">
-            <div class="bar"><b>{{ stopped?'已停止后续发布':!busy?'发布流程结束':paused?(inFlight?'当前项完成后暂停':'已暂停'):'正在发布' }}</b>
+            <div class="bar"><b>{{ releaseProgressTitle }}</b>
                 <small class="right">已处理 {{ completed }} / {{ batch.length }}</small></div>
             <el-progress :percentage="Math.floor(completed*100/batch.length)"></el-progress>
-            <div class="bar"><el-tag :disable-transitions="true" v-for="(n,k) in totals" :key="k" :type="resultType(k)" size="small">{{ states[k] }} {{ n }}</el-tag></div>
+            <div class="bar">
+                <el-tag v-for="(n,k) in totals" :key="k" :type="resultType(k)" size="small" disable-transitions>
+                    {{ states[k] }} {{ n }}
+                </el-tag>
+            </div>
         </div>
         <div class="scroll" key="results" ref="results">
             <table><thead><tr><th>小程序 / APPID</th><th>版本变化</th><th>提交结果</th><th>说明与操作</th></tr></thead>
@@ -150,8 +251,8 @@
         <footer class="bar">
             <template v-if="busy">
                 <small>请保留当前页面，已发出的请求无法撤销。</small>
-                <el-button class="right" size="small" @click="togglePause" :disabled="stopped">{{ paused?'继续发布':'暂停发布' }}</el-button>
-                <el-button size="small" :disabled="stopped" @click="stop">停止后续发布</el-button>
+                <el-button class="right" size="small" @click="togglePause" :disabled="!canStopRelease">{{ phase === 'paused' ? '继续发布' : '暂停发布' }}</el-button>
+                <el-button size="small" :disabled="!canStopRelease" @click="stop">停止后续发布</el-button>
             </template>
             <template v-else>
                 <el-button size="small" :disabled="refreshing" @click="step=0;loadCandidates()">重新选取名单</el-button>
@@ -184,46 +285,139 @@
 <script>
 $(function () {
     const urls = {
-        candidates: "{:api_url('/wechat/open.MiniProgramBatchReleaseAdmin/candidates')}",
-        check: "{:api_url('/wechat/open.MiniProgramBatchReleaseAdmin/check')}",
+        candidates: "{:api_url('/wechat/open.MiniProgramBatchReleaseAdmin/index')}?_action=candidates",
+        check: "{:api_url('/wechat/open.MiniProgramBatchReleaseAdmin/index')}?_action=check",
         release: "{:api_url('/wechat/open.MiniProgramBatchReleaseAdmin/release')}",
         version: "{:api_url('/wechat/open.MiniProgramCodeAdmin/version')}"
     }
-    const summarize = (rows, key) => rows.reduce((groups, row) => {
-        const label = key(row)
-        groups[label] = (groups[label] || 0) + 1
-        return groups
-    }, {})
+    const summarize = (rows, key) =>
+        rows.reduce((groups, row) => {
+            const label = key(row)
+            groups[label] = (groups[label] || 0) + 1
+            return groups
+        }, {})
     new Vue({
         el: '#batch-release',
         data: {
-            step: 0, writable: Number('{$canRelease}') === 1, source: 'event', raw: '', days: 7, dates: [],
-            list: null, busy: false, error: '', rows: [], checked: 0, version: '', filter: '全部',
-            retrying: false, detail: null, confirming: false, paused: false, stopped: false, inFlight: false,
-            batch: [], refreshing: false, copyText: '',
+            step: 0,
+            writable: Number('{$canRelease}') === 1,
+            source: 'event',
+            raw: '',
+            days: 7,
+            dates: [],
+            list: null,
+            loading: false,
+            error: '',
+            rows: [],
+            checked: 0,
+            version: '',
+            filter: 'all',
+            retrying: false,
+            detail: null,
+            confirming: false,
+            phase: 'idle',
+            checkLabels: {
+                all: '全部',
+                ready: '可发布',
+                first_release: '首次发布',
+                same_version: '版本一致',
+                rejected: '审核被拒',
+                reviewing: '审核中',
+                withdrawn: '已撤回',
+                delayed: '审核延后',
+                no_audit: '暂无审核版本',
+                other_status: '未知审核状态',
+                error: '异常'
+            },
+            batch: [],
+            refreshing: false,
+            copyText: '',
             auditLabels: ['已通过', '被拒绝', '审核中', '已撤回', '审核延后'],
-            states: {waiting:'等待发布', running:'发布中', success:'发布成功', skipped:'已跳过',
-                check_failed:'复查失败', failed:'发布失败', unknown:'待确认', cancelled:'未执行'}
+            states: {
+                waiting: '等待发布',
+                running: '发布中',
+                success: '发布成功',
+                skipped: '已跳过',
+                check_failed: '复查失败',
+                failed: '发布失败',
+                unknown: '待确认',
+                cancelled: '未执行'
+            }
         },
         computed: {
-            versions() { return Array.from(new Set(this.rows.map(r => r.audit_version).filter(Boolean))) },
-            matching() { return this.rows.filter(r => !this.version || r.audit_version === this.version) },
-            counts() { return Object.assign({'全部':this.matching.length}, summarize(this.matching, this.labelFor)) },
-            visible() { return this.matching.filter(r => this.filter === '全部' || this.labelFor(r) === this.filter) },
-            regular() { return this.visible.filter(r => r.check_status === 'ready') },
-            allSelected() { return this.regular.length > 0 && this.regular.every(r => r.selected) },
-            chosen() { return this.visible.filter(r => r.selected && r.can_release) },
-            groups() { return summarize(this.chosen, r => (r.release_version || '首次发布') + ' → ' + r.audit_version) },
-            errors() { return this.rows.filter(r => this.labelFor(r) === '异常') },
-            totals() { return summarize(this.batch, r => r.state) },
-            completed() { return this.batch.filter(r => !['waiting','running','cancelled'].includes(r.state)).length },
-            failed() { return this.batch.filter(r => ['failed','check_failed'].includes(r.state)) }
+            sourceTitle() {
+                if (this.retrying) return '失败项复查'
+                if (this.source === 'event') return this.dates.join(' 至 ')
+                return this.source === 'all' ? '全部小程序' : '手动名单'
+            },
+            busy() {
+                return this.loading || ['running', 'paused', 'stopping'].includes(this.phase)
+            },
+            inFlight() {
+                return this.batch.some(row => row.state === 'running')
+            },
+            canStartRelease() {
+                return this.writable && !this.busy && this.chosen.length > 0
+            },
+            canStopRelease() {
+                return (
+                    ['running', 'paused'].includes(this.phase) &&
+                    this.batch.some(row => row.state === 'waiting')
+                )
+            },
+            releaseProgressTitle() {
+                if (this.phase === 'paused') return this.inFlight ? '当前项完成后暂停' : '已暂停'
+                return {
+                    running: '正在发布',
+                    stopping: '当前项完成后停止',
+                    stopped: '已停止后续发布',
+                    completed: '发布流程结束'
+                }[this.phase]
+            },
+            versions() {
+                return Array.from(new Set(this.rows.map(r => r.audit_version).filter(Boolean)))
+            },
+            matching() {
+                return this.rows.filter(r => !this.version || r.audit_version === this.version)
+            },
+            checkGroups() {
+                return { all: this.matching.length, ...summarize(this.matching, this.groupFor) }
+            },
+            visible() {
+                return this.matching.filter(r => this.filter === 'all' || this.groupFor(r) === this.filter)
+            },
+            regular() {
+                return this.visible.filter(r => r.check_status === 'ready')
+            },
+            allSelected() {
+                return this.regular.length > 0 && this.regular.every(r => r.selected)
+            },
+            chosen() {
+                return this.visible.filter(r => r.selected && r.can_release)
+            },
+            groups() {
+                return summarize(this.chosen, r => (r.release_version || '首次发布') + ' → ' + r.audit_version)
+            },
+            errors() {
+                return this.rows.filter(r => this.groupFor(r) === 'error')
+            },
+            totals() {
+                return summarize(this.batch, r => r.state)
+            },
+            completed() {
+                return this.batch.filter(r => !['waiting', 'running', 'cancelled'].includes(r.state)).length
+            },
+            failed() {
+                return this.batch.filter(r => ['failed', 'check_failed'].includes(r.state))
+            }
         },
         mounted() {
             this.setDays(7)
             window.addEventListener('beforeunload', this.warnClose)
         },
-        beforeDestroy() { window.removeEventListener('beforeunload', this.warnClose) },
+        beforeDestroy() {
+            window.removeEventListener('beforeunload', this.warnClose)
+        },
         methods: {
             warnClose(event) {
                 if (this.busy && this.step === 2) {
@@ -231,29 +425,40 @@ $(function () {
                     event.returnValue = ''
                 }
             },
+            groupFor(r) {
+                return this.checkLabels[r.check_status] ? r.check_status : 'error'
+            },
             labelFor(r) {
-                return ['query_failed','invalid_account','incomplete'].includes(r.check_status) ? '异常' : r.check_message
+                return r.check_status ? this.checkLabels[this.groupFor(r)] : r.check_message
             },
             checkType(r) {
-                if (this.labelFor(r) === '异常') return 'danger'
-                return r.check_status === 'ready' ? 'success' : r.can_release ? 'warning' : 'info'
+                if (this.groupFor(r) === 'error') return 'danger'
+                if (r.check_status === 'ready') return 'success'
+                return r.can_release ? 'warning' : 'info'
             },
             resultType(k) {
-                if (['failed','check_failed'].includes(k)) return 'danger'
-                return k === 'success' ? 'success' : ['skipped','unknown'].includes(k) ? 'warning' : 'info'
+                if (['failed', 'check_failed'].includes(k)) return 'danger'
+                if (k === 'success') return 'success'
+                return ['skipped', 'unknown'].includes(k) ? 'warning' : 'info'
             },
             async post(action, data) {
                 let res
                 try {
                     // 禁用后台全屏加载层，允许执行期间暂停。
-                    res = await $.ajax({ url:urls[action], type:'POST', dataType:'json', global:false, data,
-                        timeout:action === 'release' ? 120000 : 45000})
+                    res = await $.ajax({
+                        url: urls[action],
+                        type: 'POST',
+                        dataType: 'json',
+                        global: false,
+                        data,
+                        timeout: action === 'release' ? 120000 : 45000
+                    })
                 } catch (xhr) {
-                    if ([401,403].includes(xhr.status)) return this.denied()
+                    if ([401, 403].includes(xhr.status)) return this.denied()
                     throw new Error('请求超时或响应异常')
                 }
                 if (!res || typeof res.status !== 'boolean') throw new Error('响应异常')
-                if ([401,403].includes(Number(res.code))) return this.denied()
+                if ([401, 403].includes(Number(res.code))) return this.denied()
                 if (!res.status) {
                     const err = new Error(res.msg || '请求失败')
                     err.rejected = true
@@ -263,7 +468,7 @@ $(function () {
             },
             denied() {
                 this.error = '登录已失效或权限已变更，请重新登录或联系管理员'
-                if (this.step !== 2 || this.busy) this.stopped = true
+                if (this.step === 2 && this.busy) this.phase = 'stopping'
                 const err = new Error(this.error)
                 err.rejected = true
                 throw err
@@ -273,7 +478,7 @@ $(function () {
                 const today = '{$today}'
                 const start = new Date(today + 'T00:00:00Z')
                 start.setUTCDate(start.getUTCDate() - n + 1)
-                this.dates = [start.toISOString().slice(0,10), today]
+                this.dates = [start.toISOString().slice(0, 10), today]
                 this.loadCandidates()
             },
             changeSource() {
@@ -283,19 +488,22 @@ $(function () {
             },
             async loadCandidates() {
                 if (this.busy) return
-                this.busy = true
+                this.loading = true
                 this.list = null
                 this.error = ''
                 try {
-                    const data = {source:this.source}
+                    const data = { source: this.source }
                     if (this.source === 'event') {
                         data.start_date = this.dates[0]
                         data.end_date = this.dates[1]
                     }
                     if (this.source === 'manual') data.appids = this.raw
                     this.list = await this.post('candidates', data)
-                } catch (e) { this.error = e.message }
-                finally { this.busy = false }
+                } catch (e) {
+                    this.error = e.message
+                } finally {
+                    this.loading = false
+                }
             },
             back() {
                 this.step = this.retrying ? 2 : 0
@@ -305,118 +513,177 @@ $(function () {
                 if (this.busy || !items.length) return
                 this.step = 1
                 this.retrying = retrying
-                this.rows = items.map(r => ({authorizer_appid:r.authorizer_appid, name:r.name, selected:false,
-                    check_message:'等待检查', can_release:false}))
+                this.rows = items.map(r => ({
+                    authorizer_appid: r.authorizer_appid,
+                    name: r.name,
+                    selected: false,
+                    check_message: '等待检查',
+                    can_release: false
+                }))
                 this.inspectRows(this.rows)
             },
             async inspectRows(items) {
-                this.busy = true
-                this.stopped = false
+                this.loading = true
                 this.error = ''
-                this.filter = '全部'
+                this.filter = 'all'
                 this.version = ''
                 this.checked = this.rows.length - items.length
                 const queue = items.slice()
                 const worker = async () => {
-                    while (queue.length && !this.stopped) {
+                    while (queue.length && !this.error) {
                         const row = queue.shift()
                         const index = this.rows.indexOf(row)
-                        const base = {authorizer_appid:row.authorizer_appid, name:row.name, selected:false, can_release:false}
-                        this.$set(this.rows, index, {...base, check_message:'检查中'})
+                        const base = {
+                            authorizer_appid: row.authorizer_appid,
+                            name: row.name,
+                            selected: false,
+                            can_release: false
+                        }
+                        this.$set(this.rows, index, { ...base, check_message: '检查中' })
                         try {
-                            const result = await this.post('check', {authorizer_appid:row.authorizer_appid})
-                            if (!result || result.authorizer_appid !== row.authorizer_appid || !result.check_status) {
+                            const result = await this.post('check', { authorizer_appid: row.authorizer_appid })
+                            if (
+                                !result ||
+                                result.authorizer_appid !== row.authorizer_appid ||
+                                !result.check_status
+                            ) {
                                 throw new Error('版本响应异常，请重查')
                             }
-                            this.$set(this.rows, index, {...base, ...result})
+                            this.$set(this.rows, index, { ...base, ...result })
                         } catch (e) {
-                            this.$set(this.rows, index, {...base, check_status:'query_failed', check_message:e.message})
-                        } finally { this.checked++ }
+                            this.$set(this.rows, index, {
+                                ...base,
+                                check_status: 'query_failed',
+                                check_message: e.message
+                            })
+                        } finally {
+                            this.checked++
+                        }
                     }
                 }
                 await Promise.all([worker(), worker(), worker()])
-                this.busy = false
-                if (this.stopped) this.rows.forEach(r => { r.can_release = false })
+                this.loading = false
+                if (this.error)
+                    this.rows.forEach(r => {
+                        r.can_release = false
+                    })
             },
             selectReady() {
                 const selected = !this.allSelected
-                this.regular.forEach(r => { r.selected = selected })
+                this.regular.forEach(r => {
+                    r.selected = selected
+                })
             },
             clearHidden() {
                 const visible = new Set(this.visible)
-                this.rows.forEach(r => { if (!visible.has(r)) r.selected = false })
+                this.rows.forEach(r => {
+                    if (!visible.has(r)) r.selected = false
+                })
                 this.$refs.checks.scrollTop = 0
             },
             openVersion(row) {
-                this.openNewIframeByUrl(row.name + '_版本管理', urls.version + '?authorizer_appid=' + encodeURIComponent(row.authorizer_appid))
+                this.openNewIframeByUrl(
+                    row.name + '_版本管理',
+                    urls.version + '?authorizer_appid=' + encodeURIComponent(row.authorizer_appid)
+                )
             },
             launch() {
-                if (!this.writable || this.busy || !this.chosen.length) return
+                if (!this.canStartRelease) return
                 this.confirming = false
-                this.batch = this.chosen.map(r => ({...r, state:'waiting', reason:'', observation:''}))
+                this.batch = this.chosen.map(r => ({ ...r, state: 'waiting', reason: '', observation: '' }))
                 this.step = 2
-                this.busy = true
-                this.stopped = this.paused = false
+                this.phase = 'running'
                 this.releaseNext()
             },
             async releaseNext() {
                 if (this.inFlight) return
-                while (!this.stopped) {
+                while (this.phase === 'running') {
                     const row = this.batch.find(r => r.state === 'waiting')
                     if (!row) break
-                    if (this.paused) return
-                    this.inFlight = true
                     row.state = 'running'
                     this.$nextTick(() => {
                         const active = this.$refs.results.querySelector('.selected')
-                        if (active) active.scrollIntoView({block:'nearest'})
+                        if (active) active.scrollIntoView({ block: 'nearest' })
                     })
                     try {
                         const result = await this.post('release', {
-                            authorizer_appid:row.authorizer_appid, expected_auditid:row.auditid,
-                            expected_audit_version:row.audit_version, expected_release_version:row.release_version || ''
+                            authorizer_appid: row.authorizer_appid,
+                            expected_auditid: row.auditid,
+                            expected_audit_version: row.audit_version,
+                            expected_release_version: row.release_version || ''
                         })
-                        if (!result || result.authorizer_appid !== row.authorizer_appid || !result.release_status) {
+                        if (
+                            !result ||
+                            result.authorizer_appid !== row.authorizer_appid ||
+                            !result.release_status
+                        ) {
                             throw new Error('发布响应异常')
                         }
                         row.state = result.release_status
                         row.reason = result.reason
+                        if (result.observed_release_version != null) {
+                            const prefix = ['failed', 'unknown'].includes(row.state)
+                                ? '提交前线上版本'
+                                : '查询到的线上版本'
+                            row.observation = prefix + ' ' + result.observed_release_version
+                        }
                     } catch (e) {
                         row.state = e.rejected ? 'check_failed' : 'unknown'
                         row.reason = e.rejected ? e.message : '未收到发布结果，请复查，勿重复提交'
-                    } finally { this.inFlight = false }
+                    }
                 }
-                this.batch.filter(r => r.state === 'waiting').forEach(r => { r.state = 'cancelled' })
-                this.busy = this.paused = false
+                const waiting = this.batch.filter(r => r.state === 'waiting')
+                if (this.phase === 'paused' && waiting.length) return
+                waiting.forEach(r => {
+                    r.state = 'cancelled'
+                })
+                this.phase = waiting.length ? 'stopped' : 'completed'
             },
             togglePause() {
-                this.paused = !this.paused
-                if (!this.paused) this.releaseNext()
+                if (!this.canStopRelease) return
+                this.phase = this.phase === 'paused' ? 'running' : 'paused'
+                if (this.phase === 'running') this.releaseNext()
             },
             async stop() {
-                const wasPaused = this.paused
-                this.paused = true
+                if (!this.canStopRelease) return
+                const previous = this.phase
+                this.phase = 'paused'
+                let confirmed = false
                 try {
                     await this.$confirm('已发出的请求会继续执行，未执行项需重新检查。', '停止后续发布？')
-                    this.stopped = true
-                } catch (e) { this.paused = wasPaused }
-                if (this.busy && (this.stopped || !this.paused)) this.releaseNext()
+                    confirmed = true
+                } catch (e) {
+                    // 取消时恢复弹窗打开前的状态。
+                }
+                if (!this.canStopRelease) return
+                this.phase = confirmed ? 'stopping' : previous
+                if (this.phase !== 'paused') this.releaseNext()
             },
             async verify(row) {
                 this.refreshing = true
                 try {
-                    const current = await this.post('check', {authorizer_appid:row.authorizer_appid})
-                    row.observation = current.release_version === row.audit_version ? '目标版本已上线' :
-                        current.release_version ? '当前线上版本 ' + current.release_version : '未确认上线，' + current.check_message
-                } catch (e) { row.observation = e.message }
-                finally { this.refreshing = false }
+                    const current = await this.post('check', { authorizer_appid: row.authorizer_appid })
+                    if (current.release_version === row.audit_version) {
+                        row.observation = '目标版本已上线 · ' + current.release_version
+                    } else if (current.release_version) {
+                        row.observation = '当前线上版本 ' + current.release_version
+                    } else {
+                        row.observation = '未确认上线，' + current.check_message
+                    }
+                } catch (e) {
+                    row.observation = e.message
+                } finally {
+                    this.refreshing = false
+                }
             },
             async copyFailed() {
                 const text = this.failed.map(r => r.authorizer_appid).join('\n')
                 try {
                     await navigator.clipboard.writeText(text)
                     this.$message.success('失败 APPID 已复制')
-                } catch (e) { this.copyText = text }
+                } catch (e) {
+                    this.copyText = text
+                }
             }
         }
     })
