@@ -77,7 +77,7 @@
                                 {{ metric.short }} <span>{{ formatCount(row[metric.key]) }}</span>
                             </span>
                         </div>
-                        <small :title="'同步时间 ' + new Date(row.visit_update_time * 1000).toLocaleString()">
+                        <small :title="'同步时间 ' + formatVisitTime(row.visit_update_time)">
                             {{ row.visit_date }}
                         </small>
                     </template>
@@ -297,7 +297,7 @@
             computed: {
                 visitStats() {
                     const stats = {authorized: 0, success: 0, failed: 0, unauthorized: 0}
-                    const rows = this.visitBatch.rows
+                    const rows = this.visitBatch ? this.visitBatch.rows : []
                     for (const row of rows) {
                         if (Number(row.authorization_status)) stats.authorized++
                         if (['success', 'failed', 'unauthorized'].includes(row.state)) stats[row.state]++
@@ -312,6 +312,9 @@
                 that.getList();
             },
             methods: {
+                formatVisitTime(value) {
+                    return this.$options.filters.getFormatDatetime(value)
+                },
                 formatCount(value) {
                     return Number(value).toLocaleString('zh-CN')
                 },
@@ -362,9 +365,11 @@
                     if (batch.running) return
                     batch.started = batch.running = true
                     const queue = batch.rows.filter(row => !retry || row.state === 'failed')
-                    for (const row of queue) {
-                        row.state = 'waiting'
-                        row.message = '等待同步'
+                    if (retry) {
+                        for (const row of queue) {
+                            row.state = 'waiting'
+                            row.message = '等待同步'
+                        }
                     }
                     for (const row of queue) {
                         // 等待停止确认，取消后再发下一条请求。
@@ -386,7 +391,7 @@
                         }
                     }
                     batch.running = false
-                    this.search()
+                    if (this.visitBatch === batch) this.search()
                 },
                 closeVisitBatch() {
                     const batch = this.visitBatch
@@ -398,7 +403,10 @@
                     const left = batch.rows.length - this.visitStats.done
                     batch.confirming = this.$confirm('还有 ' + left + ' 个账号未完成。已保存的数据会保留，已发出的请求可能完成。',
                         '停止同步并关闭？', {confirmButtonText: '停止并关闭', cancelButtonText: '继续同步'})
-                        .then(() => { this.visitBatch = null }, () => { batch.confirming = null })
+                        .then(() => {
+                            this.visitBatch = null
+                            this.getList()
+                        }, () => { batch.confirming = null })
                 },
                 // 搜索
                 search: function () {

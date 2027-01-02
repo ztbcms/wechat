@@ -62,20 +62,21 @@ class AuthorizerAdmin extends AdminController
         }
         if ($action === 'syncVisitData') {
             $appid = $request->post('authorizer_appid');
+            $appid = is_string($appid) ? trim($appid) : '';
             $date = $request->post('date');
-            if (!$request->isPost() || !is_string($appid) || trim($appid) === '' || !is_string($date)) {
-                return self::returnErrorJson('请通过 POST 提交小程序 AppID 和日期', ['result' => 'failed']);
+            if (!$request->isPost() || $appid === '' || !is_string($date)) {
+                return self::returnErrorJson('请通过 POST 提交小程序 AppID 和日期');
             }
-            $result = OpenAuthorizerService::syncVisitData(trim($appid), $date);
-            if ($result['status']) {
+            $result = OpenAuthorizerService::syncVisitData($appid, $date);
+            if ($result['status'] && $result['data']['authorization_changed']) {
                 try {
                     UserOperateLogService::addUserOperateLog([
                         'source_type' => 'wechat_visit_sync',
                         'source' => $result['data']['id'],
-                        'content' => sprintf('同步小程序访问数据 %s %s %s', $appid, $date, $result['msg']),
+                        'content' => sprintf('同步 %s 访问数据时确认小程序 %s 已取消授权，访问数据已清零', $date, $appid),
                     ]);
                 } catch (\Throwable $e) {
-                    trace('小程序访问数据同步日志写入失败 ' . $appid, 'error');
+                    trace(sprintf('授权变更日志写入失败 appid=%s date=%s %s', $appid, $date, get_class($e)), 'error');
                 }
             }
             return json($result);

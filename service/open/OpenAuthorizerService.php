@@ -5,6 +5,8 @@
 
 namespace app\wechat\service\open;
 
+use EasyWeChat\Kernel\Exceptions\HttpException;
+use Throwable;
 use app\common\service\BaseService;
 use app\wechat\libs\utils\RequestUtils;
 use app\wechat\model\open\OpenAuthorizer;
@@ -76,33 +78,44 @@ class OpenAuthorizerService extends BaseService
      */
     public static function syncVisitData(string $appid, string $date, ?MiniProgramAgency $agency = null): array
     {
-        $failed = ['result' => 'failed'];
         $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
         if (!$parsed || $parsed->format('Y-m-d') !== $date || $date < '1000-01-01' || $date >= date('Y-m-d')) {
-            return self::createReturn(false, $failed, '请选择有效日期，最晚可选昨日');
+            return self::createReturn(false, [], '请选择有效日期，最晚可选昨日');
         }
         try {
             $account = OpenAuthorizer::getByAuthorizerAppid($appid);
             if (!$account || (int) $account->account_type !== OpenAuthorizer::ACCOUNT_TYPE_MINI_PROGRAM) {
-                return self::createReturn(false, $failed, '小程序不存在');
+                return self::createReturn(false, [], '小程序不存在');
             }
-            $authorized = (int) $account->authorization_status === OpenAuthorizer::AUTHORIZATION_STATUS_YES;
-            if ($authorized) {
-                $client = $agency ?? OpenService::getInstnace()->miniProgramAgency($appid);
+            $wasAuthorized = (int) $account->authorization_status === OpenAuthorizer::AUTHORIZATION_STATUS_YES;
+            $authorized = $wasAuthorized;
+            if ($wasAuthorized) {
                 $day = $parsed->format('Ymd');
-                $response = $client->getDailyVisitTrend($day, $day);
+                try {
+                    $client = $agency ?? OpenService::getInstnace()->miniProgramAgency($appid);
+                    $response = $client->getDailyVisitTrend($day, $day);
+                } catch (HttpException $e) {
+                    // 刷新授权令牌失败时，SDK 把微信错误放在异常内。
+                    $response = $e->formattedResponse;
+                    if (!is_array($response) || !RequestUtils::isUnauthorizationErrorCode($response)) {
+                        throw $e;
+                    }
+                }
                 if (!is_array($response)) {
-                    return self::createReturn(false, $failed, '微信响应异常');
+                    trace("微信访问数据响应异常 appid=$appid date=$date", 'error');
+                    return self::createReturn(false, [], '微信响应异常');
                 }
                 $authorized = !RequestUtils::isUnauthorizationErrorCode($response);
                 if ($authorized && !RequestUtils::isRquestSuccessed($response)) {
-                    return self::createReturn(false, $failed, RequestUtils::buildErrorMsg($response) ?: '微信请求失败');
+                    $code = (int) ($response['errcode'] ?? $response['ret'] ?? 0);
+                    trace("微信访问数据请求失败 appid=$appid date=$date errcode=$code", 'error');
+                    return self::createReturn(false, [], RequestUtils::buildErrorMsg($response) ?: '微信请求失败');
                 }
             }
             if ($authorized) {
                 $values = self::parseDailyVisitTrend($response, $day);
                 if ($values === null) {
-                    return self::createReturn(false, $failed, '当日数据为空、不完整或日期不符');
+                    return self::createReturn(false, [], '当日数据为空、不完整或日期不符');
                 }
                 $values['visit_date'] = $date;
                 $values['visit_update_time'] = time();
@@ -112,14 +125,32 @@ class OpenAuthorizerService extends BaseService
                 $values['visit_update_time'] = 0;
                 $values['authorization_status'] = OpenAuthorizer::AUTHORIZATION_STATUS_NO;
             }
-            if (!$account->save($values)) {
-                return self::createReturn(false, $failed, '访问数据保存失败');
+            $authorizationChanged = $wasAuthorized && !$authorized;
+            if (!$authorizationChanged) {
+                $account->isAutoWriteTimestamp(false);
             }
-        } catch (\think\db\exception\DbException $e) {
-            return self::createReturn(false, $failed, '访问数据读写失败');
-        } catch (\Throwable $e) {
-            return self::createReturn(false, $failed, '同步异常，请稍后重试');
+            if (!$account->save($values)) {
+                trace("小程序访问数据保存失败 appid=$appid date=$date", 'error');
+                return self::createReturn(false, [], '访问数据保存失败');
+            }
+        } catch (Throwable $e) {
+            // SDK 的异常原文可能携带令牌或完整响应，只保留微信错误码。
+            $hint = '同步异常，请稍后重试';
+            if ($e instanceof HttpException) {
+                $code = is_array($e->formattedResponse) ? ($e->formattedResponse['errcode'] ?? null) : null;
+                $hint = is_numeric($code) ? '微信请求失败，错误码 ' . (int) $code : '微信请求失败，请稍后重试';
+                $detail = $hint;
+            } else {
+                $detail = preg_replace(
+                    '/(?:https?:\/\/|token|secret|password|authorization|ticket).*/is',
+                    '[已隐藏]',
+                    $e->getMessage()
+                );
+            }
+            trace(sprintf('小程序访问同步失败 appid=%s date=%s %s %s', $appid, $date, get_class($e), $detail), 'error');
+            return self::createReturn(false, [], $hint);
         }
+        $values['authorization_changed'] = $authorizationChanged;
         $values['result'] = $authorized ? 'success' : 'unauthorized';
         $values['id'] = $account->id;
         return self::createReturn(true, $values, $authorized ? '同步成功' : '未授权，已清零');
