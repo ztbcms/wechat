@@ -47,6 +47,8 @@ class AuthorizerAdmin extends AdminController
     /**
      * 授权账号列表
      * @param Request $request
+     * @return \think\response\Json|\think\response\View
+     * @throws \think\db\exception\DbException
      */
     public function list(Request $request)
     {
@@ -58,6 +60,7 @@ class AuthorizerAdmin extends AdminController
             $appid = input('appid', '');
             $name = input('name');
             $account_type = input('account_type');
+            $authorizationStatus = $request->get('authorization_status', '');
             if(is_null($account_type)){
                 return self::returnErrorJson('参数异常');
             }
@@ -71,6 +74,16 @@ class AuthorizerAdmin extends AdminController
             }
             if ($account_type !== '') {
                 $where [] = ['account_type', '=', $account_type];
+            }
+            if ($authorizationStatus !== '') {
+                $allowedStatuses = [
+                    (string) OpenAuthorizer::AUTHORIZATION_STATUS_NO,
+                    (string) OpenAuthorizer::AUTHORIZATION_STATUS_YES,
+                ];
+                if (!in_array($authorizationStatus, $allowedStatuses, true)) {
+                    return self::returnErrorJson('授权状态参数异常');
+                }
+                $where[] = ['authorization_status', '=', (int) $authorizationStatus];
             }
             $model = new OpenAuthorizer();
             $lists = $model->where($where)->append(['account_status_text'])->order('id', 'DESC')->page($page, $page_size)->select()->toArray();

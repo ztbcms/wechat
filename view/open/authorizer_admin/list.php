@@ -23,6 +23,13 @@
                 <el-form-item label="名称">
                     <el-input v-model="searchForm.name" placeholder=""></el-input>
                 </el-form-item>
+                <el-form-item label="授权状态">
+                    <el-select v-model="searchForm.authorization_status" style="width: 120px">
+                        <el-option label="全部" value=""></el-option>
+                        <el-option label="已授权" value="1"></el-option>
+                        <el-option label="未授权" value="0"></el-option>
+                    </el-select>
+                </el-form-item>
                 <el-form-item label="">
                     <el-button type="primary" @click="search">查询</el-button>
                     <el-button type="success" @click="handleBatchSyncAuthorizerInfo">批量拉取授权用户</el-button>
@@ -101,7 +108,7 @@
                         <span style="color: red">未授权</span>
                     </template>
                     <template v-else>
-                        <span>正常</span>
+                        <span>已授权</span>
                     </template>
                 </template>
             </el-table-column>
@@ -185,6 +192,7 @@
                     appid: '',
                     name: '',
                     account_type: '1',
+                    authorization_status: '',
                 },
                 batchReleaseUrl: '',
                 categoryUrl: '',
@@ -213,6 +221,7 @@
                         appid: this.searchForm.appid,
                         name: this.searchForm.name,
                         account_type: this.searchForm.account_type,
+                        authorization_status: this.searchForm.authorization_status,
                     }
                     this.httpGet("/wechat/open.AuthorizerAdmin/list", data, function (res) {
                         that.batchReleaseUrl = res.data.batch_release_url
