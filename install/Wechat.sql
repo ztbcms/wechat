@@ -405,6 +405,12 @@ CREATE TABLE `cms_wechat_open_authorizer`
     `authorizer_info` text COMMENT '[JSON]授权账号信息',
     `authorization_info` text COMMENT '[JSON]授权信息',
     `authorization_status` tinyint(1) NOT NULL DEFAULT '0' COMMENT '授权状态 0未授权 1 已授权(授权中)',
+    `session_cnt` int unsigned NOT NULL DEFAULT 0 COMMENT '打开次数',
+    `visit_pv` int unsigned NOT NULL DEFAULT 0 COMMENT '访问次数',
+    `visit_uv` int unsigned NOT NULL DEFAULT 0 COMMENT '访问人数',
+    `visit_uv_new` int unsigned NOT NULL DEFAULT 0 COMMENT '新用户数',
+    `visit_date` date DEFAULT NULL COMMENT '访问数据所属日期',
+    `visit_update_time` int unsigned NOT NULL DEFAULT 0 COMMENT '访问数据同步时间',
     PRIMARY KEY (`id`) USING BTREE,
     UNIQUE KEY `authorizer_appid` (`authorizer_appid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='第三方平台授权账号';

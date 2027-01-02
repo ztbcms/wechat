@@ -7,6 +7,7 @@ namespace app\wechat\controller\open;
 
 
 use app\admin\service\AdminUserService;
+use app\admin\service\UserOperateLogService;
 use app\common\controller\AdminController;
 use app\common\service\kv\KV;
 use app\wechat\libs\open\CacheKeyBuilder;
@@ -53,6 +54,33 @@ class AuthorizerAdmin extends AdminController
     public function list(Request $request)
     {
         $action = input('_action', '', 'trim');
+        if ($action === 'getVisitSyncTargets') {
+            if (!$request->isGet()) {
+                return self::returnErrorJson('请使用 GET 查询同步名单');
+            }
+            return self::returnSuccessJson(OpenAuthorizerService::getVisitSyncTargets());
+        }
+        if ($action === 'syncVisitData') {
+            $appid = $request->post('authorizer_appid');
+            $appid = is_string($appid) ? trim($appid) : '';
+            $date = $request->post('date');
+            if (!$request->isPost() || $appid === '' || !is_string($date)) {
+                return self::returnErrorJson('请通过 POST 提交小程序 AppID 和日期');
+            }
+            $result = OpenAuthorizerService::syncVisitData($appid, $date);
+            if ($result['status'] && $result['data']['authorization_changed']) {
+                try {
+                    UserOperateLogService::addUserOperateLog([
+                        'source_type' => 'wechat_visit_sync',
+                        'source' => $result['data']['id'],
+                        'content' => sprintf('同步 %s 访问数据时确认小程序 %s 已取消授权，访问数据已清零', $date, $appid),
+                    ]);
+                } catch (\Throwable $e) {
+                    trace(sprintf('授权变更日志写入失败 appid=%s date=%s %s', $appid, $date, get_class($e)), 'error');
+                }
+            }
+            return json($result);
+        }
         //获取列表信息
         if ($action == 'getList') {
             $page = input('page', 1);
@@ -86,7 +114,12 @@ class AuthorizerAdmin extends AdminController
                 $where[] = ['authorization_status', '=', (int) $authorizationStatus];
             }
             $model = new OpenAuthorizer();
-            $lists = $model->where($where)->append(['account_status_text'])->order('id', 'DESC')->page($page, $page_size)->select()->toArray();
+            $order = OpenAuthorizerService::visitOrder(
+                $account_type == OpenAuthorizer::ACCOUNT_TYPE_MINI_PROGRAM,
+                $request->get('sort_by')
+            );
+            $lists = $model->where($where)->append(['account_status_text'])->order($order)
+                ->page($page, $page_size)->select()->toArray();
             // 小程序
             if($account_type == OpenAuthorizer::ACCOUNT_TYPE_MINI_PROGRAM){
                 foreach ($lists as &$item){

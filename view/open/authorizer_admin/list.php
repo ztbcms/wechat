@@ -30,9 +30,18 @@
                         <el-option label="未授权" value="0"></el-option>
                     </el-select>
                 </el-form-item>
+                <el-form-item v-if="searchForm.account_type === '1'" label="排序方式">
+                    <el-select v-model="searchForm.sort_by" @change="search" style="width: 150px">
+                        <el-option v-for="metric in visitMetrics" :key="metric.key" :value="metric.key"
+                                   :label="metric.label + ' ↓'"></el-option>
+                        <el-option label="最新授权" value="id"></el-option>
+                    </el-select>
+                </el-form-item>
                 <el-form-item label="">
                     <el-button type="primary" @click="search">查询</el-button>
                     <el-button type="success" @click="handleBatchSyncAuthorizerInfo">批量拉取授权用户</el-button>
+                    <el-button v-if="searchForm.account_type === '1'" type="primary"
+                               :loading="visitLoading" @click="openVisitSyncDialog">批量同步访问数据</el-button>
                     <el-button v-if="searchForm.account_type === '1' && batchReleaseUrl" type="primary"
                                @click="openNewIframeByUrl('批量发布版本', batchReleaseUrl)">批量发布版本</el-button>
                 </el-form-item>
@@ -51,12 +60,29 @@
 
             <el-table-column
                     label="账号"
-                    min-width="100">
+                    :min-width="searchForm.account_type === '1' ? 190 : 100">
                 <template slot-scope="props">
                     <p style="font-weight: bold;margin: 0;">{{props.row.name}}</p>
                     <p style="margin: 0;">{{props.row.authorizer_appid}}</p>
                 </template>
 
+            </el-table-column>
+
+            <el-table-column v-if="searchForm.account_type === '1'" label="访问数据" min-width="220" key="visits">
+                <template slot-scope="{row}">
+                    <template v-if="row.visit_date">
+                        <div class="visit-metrics">
+                            <span v-for="metric in visitMetrics" :key="metric.key"
+                                  :class="{'visit-selected': metric.key === searchForm.sort_by}">
+                                {{ metric.short }} <span>{{ formatCount(row[metric.key]) }}</span>
+                            </span>
+                        </div>
+                        <small :title="'同步时间 ' + formatVisitTime(row.visit_update_time)">
+                            {{ row.visit_date }}
+                        </small>
+                    </template>
+                    <small v-else>{{ Number(row.authorization_status) ? '暂未同步' : '未授权' }}</small>
+                </template>
             </el-table-column>
 
             <el-table-column
@@ -182,7 +208,62 @@
             </el-pagination>
         </div>
     </el-card>
+    <el-dialog v-if="visitBatch" title="批量同步访问数据" :visible="true" width="860px" top="5vh"
+               custom-class="visit-dialog" :close-on-click-modal="false" :before-close="closeVisitBatch">
+        <div class="visit-summary">
+            <label>数据日期
+                <el-date-picker type="date" size="small" value-format="yyyy-MM-dd" v-model="visitBatch.date"
+                                :picker-options="visitBatch.options" :clearable="false"
+                                :disabled="visitBatch.started"></el-date-picker>
+            </label>
+            <span>全部 {{ visitBatch.rows.length }} 个小程序 · 已授权 {{ visitStats.authorized }} · 未授权 {{ visitBatch.rows.length - visitStats.authorized }}</span>
+        </div>
+        <el-alert v-if="!visitBatch.started" type="warning" :closable="false" show-icon
+                  title="将覆盖全部小程序的访问数据，选择更早日期也会覆盖较新的数据。未授权账号将清零。"></el-alert>
+        <el-table :data="visitBatch.rows" size="small" :max-height="visitTableHeight" empty-text="暂无小程序">
+            <el-table-column label="小程序" min-width="175">
+                <template slot-scope="{row}">{{ row.name }}<br><small>{{ row.authorizer_appid }}</small></template>
+            </el-table-column>
+            <el-table-column label="原数据日期" width="110">
+                <template slot-scope="{row}">{{ row.visit_date || '—' }}</template>
+            </el-table-column>
+            <el-table-column label="原访问次数" width="105" align="right">
+                <template slot-scope="{row}">{{ row.visit_date ? formatCount(row.visit_pv) : '—' }}</template>
+            </el-table-column>
+            <el-table-column label="新访问次数" width="105" align="right">
+                <template slot-scope="{row}">{{ row.newPv === null ? '—' : formatCount(row.newPv) }}</template>
+            </el-table-column>
+            <el-table-column label="同步状态" min-width="165">
+                <template slot-scope="{row}"><span :class="'visit-' + row.state">{{ row.message }}</span></template>
+            </el-table-column>
+        </el-table>
+        <div class="visit-summary">
+            <span>{{ visitBatch.running ? '同步中' : visitBatch.started ? '同步结束' : '待同步' }}
+                {{ visitStats.done }} / {{ visitBatch.rows.length }}</span>
+            <span class="visit-success">成功 {{ visitStats.success }}</span>
+            <span class="visit-failed">失败 {{ visitStats.failed }}</span>
+            <span>未授权 {{ visitStats.unauthorized }}</span>
+        </div>
+        <el-progress :percentage="visitStats.percent" :show-text="false"></el-progress>
+        <div slot="footer">
+            <el-button @click="closeVisitBatch">{{ visitBatch.running ? '停止同步' : visitBatch.started ? '关闭' : '取消' }}</el-button>
+            <el-button type="primary" v-if="!visitBatch.started" :disabled="!visitBatch.rows.length"
+                       @click="startVisitSync(false)">确认同步</el-button>
+            <el-button type="primary" v-else-if="!visitBatch.running && visitStats.failed"
+                       @click="startVisitSync(true)">重试失败项</el-button>
+        </div>
+    </el-dialog>
 </div>
+<style>
+    .visit-metrics {display:grid; grid-template-columns:1fr 1fr; gap:0 14px; font-size:12px}
+    .visit-metrics > span, .visit-summary {display:flex; justify-content:space-between; gap:6px}
+    .visit-summary {align-items:center; flex-wrap:wrap; margin:12px 0}
+    .visit-selected, .visit-running {color:#409eff; font-weight:600}
+    .visit-success {color:#409430}
+    .visit-failed, .visit-unauthorized {color:#e45656}
+    .visit-dialog {max-width:96vw; margin-bottom:5vh}
+    .visit-dialog .el-dialog__body {padding:0 20px}
+</style>
 <script>
     $(function () {
         new Vue({
@@ -192,8 +273,18 @@
                     appid: '',
                     name: '',
                     account_type: '1',
+                    sort_by: 'visit_pv',
                     authorization_status: '',
                 },
+                visitMetrics: [
+                    {key: 'session_cnt', label: '打开次数', short: '打开'},
+                    {key: 'visit_pv', label: '访问次数', short: '访问'},
+                    {key: 'visit_uv', label: '访问人数', short: '人数'},
+                    {key: 'visit_uv_new', label: '新用户数', short: '新增'}
+                ],
+                visitLoading: false,
+                visitBatch: null,
+                visitTableHeight: 320,
                 batchReleaseUrl: '',
                 categoryUrl: '',
                 xpayUrl: '',
@@ -203,11 +294,120 @@
                 pageCount: 0,
                 currentPage: 1,
             },
+            computed: {
+                visitStats() {
+                    const stats = {authorized: 0, success: 0, failed: 0, unauthorized: 0}
+                    const rows = this.visitBatch ? this.visitBatch.rows : []
+                    for (const row of rows) {
+                        if (Number(row.authorization_status)) stats.authorized++
+                        if (['success', 'failed', 'unauthorized'].includes(row.state)) stats[row.state]++
+                    }
+                    stats.done = stats.success + stats.failed + stats.unauthorized
+                    stats.percent = rows.length ? Math.round(stats.done * 100 / rows.length) : 0
+                    return stats
+                }
+            },
             mounted: function () {
                 var that = this
                 that.getList();
             },
             methods: {
+                formatVisitTime(value) {
+                    return this.$options.filters.getFormatDatetime(value)
+                },
+                formatCount(value) {
+                    return Number(value).toLocaleString('zh-CN')
+                },
+                async visitRequest(action, params) {
+                    let response
+                    try {
+                        response = await $.ajax({
+                            url: '/wechat/open.AuthorizerAdmin/list',
+                            type: params ? 'POST' : 'GET',
+                            data: Object.assign({_action: action}, params),
+                            dataType: 'json',
+                            global: false,
+                            timeout: 45000
+                        })
+                    } catch (e) {
+                        throw new Error('请求超时或响应异常，请刷新核对')
+                    }
+                    if (!response || !response.status || !response.data) {
+                        throw new Error((response && response.msg) || '请求失败')
+                    }
+                    return response.data
+                },
+                async openVisitSyncDialog() {
+                    this.visitLoading = true
+                    try {
+                        const data = await this.visitRequest('getVisitSyncTargets')
+                        const maxDate = data.max_date
+                        this.visitTableHeight = Math.max(150, Math.floor(window.innerHeight * 0.9) - 340)
+                        this.visitBatch = {
+                            date: maxDate, maxDate, started: false, running: false,
+                            options: {disabledDate: day => day > new Date(maxDate + 'T00:00:00')},
+                            rows: data.items.map(row => Object.assign({}, row, {
+                                state: 'waiting', newPv: null,
+                                message: Number(row.authorization_status) ? '等待同步' : '未授权 · 待清零'
+                            }))
+                        }
+                    } catch (e) {
+                        this.$message.error(e.message)
+                    } finally {
+                        this.visitLoading = false
+                    }
+                },
+                async startVisitSync(retry) {
+                    const batch = this.visitBatch
+                    if (!batch.date || batch.date > batch.maxDate) {
+                        return this.$message.error('最晚可选 ' + batch.maxDate)
+                    }
+                    if (batch.running) return
+                    batch.started = batch.running = true
+                    const queue = batch.rows.filter(row => !retry || row.state === 'failed')
+                    if (retry) {
+                        for (const row of queue) {
+                            row.state = 'waiting'
+                            row.message = '等待同步'
+                        }
+                    }
+                    for (const row of queue) {
+                        // 等待停止确认，取消后再发下一条请求。
+                        if (batch.confirming) await batch.confirming
+                        if (this.visitBatch !== batch) break
+                        row.state = 'running'
+                        row.message = '同步中…'
+                        try {
+                            const data = await this.visitRequest('syncVisitData', {
+                                date: batch.date, authorizer_appid: row.authorizer_appid
+                            })
+                            row.newPv = data.visit_pv
+                            row.state = data.result
+                            if (data.result === 'unauthorized') row.authorization_status = 0
+                            row.message = data.result === 'success' ? '同步成功' : '未授权 · 已清零'
+                        } catch (e) {
+                            row.state = 'failed'
+                            row.message = e.message
+                        }
+                    }
+                    batch.running = false
+                    if (this.visitBatch === batch) this.search()
+                },
+                closeVisitBatch() {
+                    const batch = this.visitBatch
+                    if (batch.confirming) return
+                    if (!batch.running) {
+                        this.visitBatch = null
+                        return
+                    }
+                    const left = batch.rows.length - this.visitStats.done
+                    batch.confirming = this.$confirm('还有 ' + left + ' 个账号未完成。已保存的数据会保留，已发出的请求可能完成。',
+                        '停止同步并关闭？', {confirmButtonText: '停止并关闭', cancelButtonText: '继续同步'})
+                        .then(() => {
+                            this.visitBatch = null
+                            this.getList()
+                        }, () => { batch.confirming = null })
+                },
                 // 搜索
                 search: function () {
                     this.currentPage = 1;
@@ -221,6 +421,7 @@
                         appid: this.searchForm.appid,
                         name: this.searchForm.name,
                         account_type: this.searchForm.account_type,
+                        sort_by: this.searchForm.sort_by,
                         authorization_status: this.searchForm.authorization_status,
                     }
                     this.httpGet("/wechat/open.AuthorizerAdmin/list", data, function (res) {
