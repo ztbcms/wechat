@@ -75,7 +75,7 @@ class WxcallbackAdmin extends AdminController
     }
 
     /**
-     * 按微信侧事件时间查询消息与事件推送日志。
+     * 按微信侧事件时间和 Event 查询消息与事件推送日志。
      *
      * @param Request $request 请求对象
      * @return \think\response\Json|\think\response\View
@@ -87,8 +87,18 @@ class WxcallbackAdmin extends AdminController
             return view('biz', ['today' => date('Y-m-d')]);
         }
 
-        $range = $request->param('create_time');
+        $event = $request->param('event', '');
+        if (!is_string($event) || mb_strlen(trim($event)) > 64) {
+            return self::returnErrorJson('Event 必须是长度不超过 64 个字符的字符串');
+        }
+
         $where = [];
+        $event = trim($event);
+        if ($event !== '') {
+            $where[] = ['event', '=', $event];
+        }
+
+        $range = $request->param('create_time');
         if ($range !== null) {
             if (!is_array($range) || array_keys($range) !== [0, 1]) {
                 return self::returnErrorJson('请选择完整的事件时间范围');
